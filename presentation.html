@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Differentiable voxelization of open meshes</title>
+<style>
+:root{--ink:#0f172a;--text:#1e293b;--muted:#64748b;--line:#e2e8f0;--soft:#f8fafc;--accent:#4f46e5;
+  --inside:#3b82f6;--outside:#9ca3af;--pos:#16a34a;--neg:#dc2626;--bnd:#f97316;--grad:#7c3aed;--hyp:#eab308}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--text);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+#deck{position:fixed;left:50%;top:50%;width:1280px;height:720px;transform-origin:center center}
+.slide{position:absolute;inset:0;background:#fff;border-radius:18px;padding:40px 56px 44px;display:none;flex-direction:column;overflow:hidden}
+.slide.active{display:flex}
+.kicker{font-size:12.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.kicker.ours{color:var(--grad)}.kicker.others{color:var(--muted)}
+h2{font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-.015em;color:var(--ink);margin:6px 0 6px}
+.take{font-size:19px;line-height:1.45;color:#475569;margin:0 0 16px}
+.figc{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.side{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px;align-items:center;flex:1;min-height:0}
+/* demos */
+.demo{display:flex;flex-direction:column;min-height:0;max-width:100%}
+.demo canvas{display:block;align-self:center;width:auto;height:auto;max-width:100%;max-height:var(--ch,450px);border:1px solid var(--line);border-radius:12px;background:#fff;touch-action:none}
+.demo canvas.flat{border:none;border-radius:0;background:transparent}
+.demo .row{display:flex;gap:12px;align-items:flex-start;justify-content:center}
+.demo .row canvas{max-width:calc(50% - 6px)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;margin-top:10px;font-size:13.5px;color:#334155}
+.controls label{display:inline-flex;align-items:center;gap:6px}
+.controls input[type=range]{width:150px;accent-color:var(--accent)}
+.controls input[type=checkbox]{accent-color:var(--accent)}
+.controls select{font:inherit;padding:3px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+.b{font:inherit;font-size:13px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:8px;padding:5px 12px;cursor:pointer}
+.b.sec{background:#fff;color:var(--accent)}
+.readout{display:none}
+/* title */
+.title{justify-content:center;padding:70px 90px;background:radial-gradient(1200px 600px at 85% 10%,#eef2ff 0,#fff 60%)}
+.tgrid{display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:56px;align-items:center}
+.title h1{font-size:54px;line-height:1.08;letter-spacing:-.02em;font-weight:700;color:var(--ink);margin:0 0 30px}
+.who{font-size:17px;color:#475569;line-height:1.6}
+.who b{color:var(--ink);font-weight:650}
+/* optimization loop */
+.loop text{font-family:inherit}
+/* task */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:26px}
+.step{border:1px solid var(--line);border-radius:16px;padding:28px 26px 30px;background:#fff}
+.step .n{width:34px;height:34px;border-radius:50%;background:#eef2ff;color:var(--accent);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
+.step h4{margin:16px 0 8px;font-size:24px;color:var(--ink)}
+.step p{margin:0;font-size:18px;line-height:1.5;color:#475569}
+.scope{display:flex;gap:14px;align-items:center;margin-top:40px;font-size:18px;color:#334155;flex-wrap:wrap;justify-content:center}
+.pill{display:inline-block;border-radius:999px;padding:5px 14px;font-size:14px;font-weight:600}
+.pill.ok{background:#ede9fe;color:#5b21b6}.pill.not{background:#f1f5f9;color:#475569}
+/* chrome */
+#bar{position:fixed;left:0;top:0;height:3px;background:var(--accent);transition:width .25s;z-index:5}
+#nav{position:fixed;right:18px;bottom:14px;display:flex;gap:8px;align-items:center;z-index:5;font-size:13px;color:#94a3b8}
+#nav button{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;width:34px;height:30px;cursor:pointer;font-size:15px}
+#nav button:hover{background:#334155}
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body{overflow:visible;background:#fff;height:auto}
+  #deck{position:static;transform:none!important;width:1280px;height:auto}
+  .slide{display:flex!important;position:relative;width:1280px;height:720px;border-radius:0;page-break-after:always;break-after:page}
+  #bar,#nav,.controls{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="deck">
+
+<!-- 1 · Title -->
+<section class="slide title">
+  <div class="tgrid">
+    <div>
+      <h1>Differentiable voxelization of open meshes</h1>
+      <div class="who"><b>Burak Ertan</b><br>Master Media Computer Science<br>30.11.26</div>
+    </div>
+    <div class="demo" data-demo="hero" style="--ch:420px"><canvas width="440" height="380"></canvas></div>
+  </div>
+</section>
+
+<!-- 2 · Goal -->
+<section class="slide">
+  <div class="kicker ours">Goal of the project</div>
+  <h2>From a mesh to voxels, and how they react</h2>
+  <p class="take">For every voxel we compute how full it is, and how that changes when a vertex moves.</p>
+  <div class="figc">
+    <div class="demo" data-demo="goal" style="--ch:420px"><canvas class="flat" width="1090" height="300"></canvas></div>
+  </div>
+</section>
+
+<!-- 3 · Occupancy -->
+<section class="slide">
+  <div class="kicker">Basics</div>
+  <h2>Occupancy</h2>
+  <p class="take">How much of a voxel lies inside the shape: 1 inside, 0 outside, a fraction on the edge.</p>
+  <div class="figc">
+    <div class="demo" data-demo="window" style="--ch:420px">
+      <canvas width="760" height="360"></canvas>
+      <div class="controls"><select data-opt="k" hidden><option value="box">box</option></select>
+        <label>voxel size <input type="range" min="0.3" max="2.4" step="0.01" value="1" data-opt="s"></label>
+        <label><input type="checkbox" data-opt="field"> show for every position</label></div>
+      <div class="readout" data-out></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · Winding number -->
+<section class="slide">
+  <div class="kicker">Basics</div>
+  <h2>Winding number</h2>
+  <p class="take">Walk once along the outline. A full turn around \(p\) means inside.</p>
+  <div class="figc">
+    <div class="demo" data-demo="wn2d" style="--ch:410px">
+      <canvas width="760" height="480"></canvas>
+      <div class="controls"><button class="b" data-act="play">▶ Walk the curve</button>
+        <select data-opt="preset"><option value="blob">simple curve</option><option value="double">double loop</option><option value="eight">figure eight</option></select>
+        <label><input type="checkbox" data-opt="open"> open the curve</label>
+        <label><input type="checkbox" data-opt="heat"> colour map</label></div>
+      <div class="readout" data-out></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · Smoothing -->
+<section class="slide">
+  <div class="kicker others">Differentiable · for optimization</div>
+  <h2>Averaging makes it smooth</h2>
+  <p class="take">One sample per voxel jumps from 0 to 1. The average over the voxel changes smoothly.</p>
+  <div class="figc">
+    <div class="demo" data-demo="sample" style="--ch:420px">
+      <canvas width="760" height="380"></canvas>
+      <div class="controls"><label>move the shape <input type="range" min="-1" max="1" step="0.005" value="0" data-opt="t"></label>
+        <select data-opt="res" hidden><option value="1" selected>1</option></select>
+        <label><input type="checkbox" data-opt="box"> average instead of one sample</label></div>
+      <div class="readout" data-out></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · Derivative -->
+<section class="slide">
+  <div class="kicker others">Differentiable · for optimization</div>
+  <h2>The derivative</h2>
+  <p class="take">Only the part of the outline that moves inside the voxel changes its value.</p>
+  <div class="figc">
+    <div class="demo" data-demo="wtderiv" style="--ch:420px">
+      <canvas width="760" height="380"></canvas>
+      <div class="controls"><label>move the vertex <input type="range" min="-0.8" max="0.8" step="0.01" value="0" data-opt="t"></label>
+        <select data-opt="k" hidden><option value="box">box</option></select>
+        <label>voxel size <input type="range" min="0.4" max="2.4" step="0.01" value="1.2" data-opt="s"></label></div>
+      <div class="readout" data-out></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · Optimization (others) -->
+<section class="slide">
+  <div class="kicker others">Differentiable · for optimization</div>
+  <h2>Why differentiable: shapes that improve themselves</h2>
+  <p class="take">The derivative tells every vertex where to move, for example to remove an overlap.</p>
+  <div class="side">
+    <div class="demo" data-demo="selfint" style="--ch:410px">
+      <canvas width="760" height="440"></canvas>
+      <div class="controls"><button class="b" data-act="run">▶ Optimize</button><button class="b sec" data-act="reset">↺ reset</button>
+        <label><input type="checkbox" data-opt="grad" checked> show where vertices want to go</label>
+        <input type="range" min="0" max="3" step="0.1" value="1" data-opt="alpha" hidden></div>
+      <div class="readout" data-out></div>
+    </div>
+    <svg class="loop" viewBox="0 0 300 400" style="width:100%;height:auto" role="img" aria-label="Optimization loop">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
+      <g text-anchor="middle">
+        <rect x="60" y="10" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+        <text x="170" y="38" font-size="16" font-weight="650" fill="#0f172a">occupancy</text><text x="170" y="58" font-size="12.5" fill="#64748b">of every voxel</text>
+        <rect x="60" y="112" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+        <text x="170" y="140" font-size="16" font-weight="650" fill="#0f172a">energy</text><text x="170" y="160" font-size="12.5" fill="#64748b">“no voxel may be overfilled”</text>
+        <rect x="60" y="214" width="220" height="62" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+        <text x="170" y="242" font-size="16" font-weight="650" fill="#4c1d95">derivative</text><text x="170" y="262" font-size="12.5" fill="#6d28d9">what we deliver</text>
+        <rect x="60" y="316" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+        <text x="170" y="344" font-size="16" font-weight="650" fill="#0f172a">move the vertices</text><text x="170" y="364" font-size="12.5" fill="#64748b">done by others</text>
+        <line x1="170" y1="74" x2="170" y2="108" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
+        <line x1="170" y1="176" x2="170" y2="210" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
+        <line x1="170" y1="278" x2="170" y2="312" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
+        <path d="M58,347 L22,347 L22,41 L54,41" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+        <text x="14" y="200" font-size="12.5" fill="#64748b" transform="rotate(-90 14 200)">repeat</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- 8 · Open meshes -->
+<section class="slide">
+  <div class="kicker ours">My part · open meshes</div>
+  <h2>The problem: meshes with holes</h2>
+  <p class="take">Closed: only a thin strip changes. Open: moving an end point changes the value everywhere.</p>
+  <div class="figc">
+    <div class="demo" data-demo="fields" style="--ch:420px">
+      <div class="row"><canvas width="380" height="300"></canvas><canvas width="380" height="300"></canvas></div>
+      <div class="controls"><button class="b" data-act="play">⏸ Pause</button><select data-opt="mode"><option value="d">show the change</option><option value="w">show the winding number</option></select></div>
+      <div class="readout" data-out></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 · Idea -->
+<section class="slide">
+  <div class="kicker ours">My part · open meshes</div>
+  <h2>Idea: close it, then subtract</h2>
+  <p class="take">Closed shapes are solved. So close the hole artificially and remove what the closing piece adds.</p>
+  <div class="figc">
+    <div class="demo" data-demo="closesub" style="--ch:430px"><canvas class="flat" width="912" height="310"></canvas></div>
+    <p class="take" style="margin:14px 0 0;font-size:16px">Drag \(p\) or the vertices. In 3D the segment becomes a lid that covers the hole.</p>
+  </div>
+</section>
+
+<!-- 10 · My task -->
+<section class="slide">
+  <div class="kicker ours">My part · open meshes</div>
+  <h2>My task</h2>
+  <div class="figc" style="align-items:stretch;padding-bottom:40px">
+  <div class="steps">
+    <div class="step"><div class="n">1</div><h4>2D first</h4><p>Work out the method for open curves and check it numerically.</p></div>
+    <div class="step"><div class="n">2</div><h4>3D reference</h4><p>A slow but reliable version to compare against.</p></div>
+    <div class="step"><div class="n">3</div><h4>3D and fast</h4><p>Extra cost only for the edges around the holes.</p></div>
+  </div>
+  </div>
+</section>
+
+</div>
+<div id="nav"><span id="num"></span><button id="prev" aria-label="previous slide">‹</button><button id="next" aria-label="next slide">›</button></div>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script>
+"use strict";
+const PI=Math.PI, TAU=2*Math.PI;
+const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
+const de=(x,d=2)=>{ if(!isFinite(x)) return x>0?'∞':'−∞'; let s=x.toFixed(d); if(/^-0(\.0+)?$/.test(s)) s=s.slice(1); return s.replace('-','−'); };
+const sgnTxt=(x,d=2)=>(x>0?'+':'')+de(x,d);
+const C={inside:'#3b82f6',outside:'#9ca3af',pos:'#16a34a',neg:'#dc2626',bnd:'#f97316',grad:'#7c3aed',ink:'#1f2937',hyp:'#eab308',grid:'rgba(100,116,139,.45)'};
+window.DEMOS=window.DEMOS||{};
+const $=(s,el=document)=>el.querySelector(s);
+const opt=(el,n)=>el.querySelector(`[data-opt="${n}"]`);
+const act=(el,n,f)=>{const b=el.querySelector(`[data-act="${n}"]`); if(b) b.addEventListener('click',f); return b;};
+const out=el=>el.querySelector('[data-out]');
+
+function hi(c){ if(c._hi) return c.getContext('2d'); const dpr=Math.min(window.devicePixelRatio||1,2); c.lw=+c.getAttribute('width'); c.lh=+c.getAttribute('height'); c.width=Math.round(c.lw*dpr); c.height=Math.round(c.lh*dpr); const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); c._hi=true; return ctx; }
+class View{
+  constructor(c,xmin,xmax,ymin,ymax,rect){ this.c=c; this.ctx=hi(c); this.rect=rect||{x:0,y:0,w:c.lw,h:c.lh}; this.set(xmin,xmax,ymin,ymax); }
+  set(xmin,xmax,ymin,ymax){ this.xmin=xmin;this.xmax=xmax;this.ymin=ymin;this.ymax=ymax; this.sx=this.rect.w/(xmax-xmin); this.sy=this.rect.h/(ymax-ymin); }
+  X(x){return this.rect.x+(x-this.xmin)*this.sx} Y(y){return this.rect.y+(this.ymax-y)*this.sy}
+  wx(px){return this.xmin+(px-this.rect.x)/this.sx} wy(py){return this.ymax-(py-this.rect.y)/this.sy}
+  evt(e){const r=this.c.getBoundingClientRect(); const px=(e.clientX-r.left)*this.c.lw/r.width, py=(e.clientY-r.top)*this.c.lh/r.height; return [this.wx(px),this.wy(py),px,py];}
+  inside(px,py){const r=this.rect; return px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h;}
+}
+function draggable(c, views, getHandles, onMove, onEnd, onDown){
+  let active=null; c.style.touchAction='none'; if(!Array.isArray(views)) views=[views];
+  const pick=(e)=>{ let best=null,bd=1e9; for(const h of getHandles()){ const v=h.view||views[0]; const [, , px,py]=v.evt(e); const d=Math.hypot(v.X(h.x)-px,v.Y(h.y)-py); if(d<(h.r||13)&&d<bd){bd=d;best=h;} } return best; };
+  c.addEventListener('pointerdown',e=>{ const h=pick(e); if(onDown) onDown(e,h); if(h){ active=h; c.setPointerCapture(e.pointerId); e.preventDefault(); c.style.cursor='grabbing'; } });
+  c.addEventListener('pointermove',e=>{ if(active){ const v=active.view||views[0]; const [x,y]=v.evt(e); active.move(x,y); onMove&&onMove(active); } else { c.style.cursor=pick(e)?'grab':'default'; } });
+  const end=()=>{ if(active){ active=null; c.style.cursor='default'; onEnd&&onEnd(); } };
+  c.addEventListener('pointerup',end); c.addEventListener('pointercancel',end);
+}
+const ptH=(P,opts={})=>P.map(p=>Object.assign({x:p[0],y:p[1],move:(x,y)=>{p[0]=x;p[1]=y;}},opts));
+
+const WN_STOPS=[[-2,[153,27,27]],[-1,[239,110,110]],[0,[241,243,246]],[1,[96,150,240]],[2,[30,64,175]],[3,[20,25,90]]];
+function wnRGB(w){ const S=WN_STOPS; if(!(w>S[0][0])) return S[0][1]; for(let i=1;i<S.length;i++){ if(w<=S[i][0]){ const a=S[i-1],b=S[i],t=(w-a[0])/(b[0]-a[0]); return [a[1][0]+(b[1][0]-a[1][0])*t,a[1][1]+(b[1][1]-a[1][1])*t,a[1][2]+(b[1][2]-a[1][2])*t]; } } return S[S.length-1][1]; }
+function divRGB(v,s){ const t=clamp(v/(s||1),-1,1); const a=Math.abs(t); const c=t>=0?[22,163,74]:[220,38,38]; return [255+(c[0]-255)*a,255+(c[1]-255)*a,255+(c[2]-255)*a]; }
+const rgb=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+
+function computeField(v,res,f){ const r=v.rect; const w=Math.ceil(r.w/res),h=Math.ceil(r.h/res); const vals=new Float32Array(w*h); for(let j=0;j<h;j++){ const y=v.wy(r.y+(j+.5)*res); for(let i=0;i<w;i++){ vals[j*w+i]=f(v.wx(r.x+(i+.5)*res),y); } } return {w,h,vals,res}; }
+function fieldImg(F,colorFn,cache){ const off=cache||document.createElement('canvas'); off.width=F.w; off.height=F.h; const o=off.getContext('2d'); const img=o.createImageData(F.w,F.h); for(let k=0;k<F.vals.length;k++){ const c=colorFn(F.vals[k]); img.data[4*k]=c[0];img.data[4*k+1]=c[1];img.data[4*k+2]=c[2];img.data[4*k+3]=255; } o.putImageData(img,0,0); return off; }
+function drawImg(v,off,F){ const ctx=v.ctx,r=v.rect; ctx.save(); ctx.imageSmoothingEnabled=true; ctx.drawImage(off,r.x,r.y,F.w*F.res,F.h*F.res); ctx.restore(); }
+function isoSegs(F,level){ const {w,h,vals}=F, segs=[]; const T={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],5:[[3,0],[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],9:[[0,2]],10:[[0,1],[2,3]],11:[[1,2]],12:[[1,3]],13:[[0,1]],14:[[3,0]]};
+  for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){ const a=vals[j*w+i],b=vals[j*w+i+1],c=vals[(j+1)*w+i+1],d=vals[(j+1)*w+i]; let k=0; if(a>level)k|=1; if(b>level)k|=2; if(c>level)k|=4; if(d>level)k|=8; if(k===0||k===15) continue;
+    const pt=e=>e===0?[i+(level-a)/(b-a),j]:e===1?[i+1,j+(level-b)/(c-b)]:e===2?[i+(level-d)/(c-d),j+1]:[i,j+(level-a)/(d-a)];
+    for(const [e1,e2] of T[k]) segs.push([pt(e1),pt(e2)]); } return segs; }
+function drawIso(v,F,level,color,width=2){ const ctx=v.ctx,r=v.rect,res=F.res; ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.beginPath(); for(const [p,q] of isoSegs(F,level)){ ctx.moveTo(r.x+(p[0]+.5)*res,r.y+(p[1]+.5)*res); ctx.lineTo(r.x+(q[0]+.5)*res,r.y+(q[1]+.5)*res);} ctx.stroke(); ctx.restore(); }
+
+function drawPoly(v,P,closed,o={}){ const ctx=v.ctx; if(P.length<2) return; ctx.save(); ctx.beginPath(); P.forEach((p,i)=>{const X=v.X(p[0]),Y=v.Y(p[1]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}); if(closed) ctx.closePath(); if(o.fill){ctx.fillStyle=o.fill; ctx.fill();} if(o.stroke!==null){ ctx.strokeStyle=o.stroke||C.ink; ctx.lineWidth=o.width||2.5; ctx.lineJoin='round'; if(o.dash) ctx.setLineDash(o.dash); ctx.stroke(); } ctx.restore(); }
+function drawArrows(v,P,closed,o={}){ const ctx=v.ctx,n=P.length,m=closed?n:n-1; ctx.save(); ctx.fillStyle=o.color||C.ink; const s=o.size||6.5;
+  for(let i=0;i<m;i++){ const a=P[i],b=P[(i+1)%n]; const ax=v.X(a[0]),ay=v.Y(a[1]),bx=v.X(b[0]),by=v.Y(b[1]); const L=Math.hypot(bx-ax,by-ay); if(L<26) continue; const ux=(bx-ax)/L,uy=(by-ay)/L,mx=(ax+bx)/2,my=(ay+by)/2; ctx.beginPath(); ctx.moveTo(mx+ux*s,my+uy*s); ctx.lineTo(mx-ux*s-uy*s*.8,my-uy*s+ux*s*.8); ctx.lineTo(mx-ux*s+uy*s*.8,my-uy*s-ux*s*.8); ctx.closePath(); ctx.fill(); } ctx.restore(); }
+function disc(v,p,r,fill,stroke,lw=1.5){ const ctx=v.ctx; ctx.beginPath(); ctx.arc(v.X(p[0]),v.Y(p[1]),r,0,TAU); if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();} }
+function arrowPx(ctx,x0,y0,x1,y1,color,w=2.5,head=9){ const L=Math.hypot(x1-x0,y1-y0); if(L<1) return; const ux=(x1-x0)/L,uy=(y1-y0)/L; const hh=Math.min(head,L*0.6); ctx.save(); ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=w; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1-ux*hh*.8,y1-uy*hh*.8); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x1-ux*hh-uy*hh*.5,y1-uy*hh+ux*hh*.5); ctx.lineTo(x1-ux*hh+uy*hh*.5,y1-uy*hh-ux*hh*.5); ctx.closePath(); ctx.fill(); ctx.restore(); }
+function txt(ctx,s,x,y,o={}){ ctx.save(); ctx.font=o.font||'13px system-ui,sans-serif'; ctx.textAlign=o.align||'left'; ctx.textBaseline=o.base||'alphabetic'; if(o.bg){ const m=ctx.measureText(s); const w=m.width+8,h=(parseInt(ctx.font)||13)+6; let bx=x-4; if(ctx.textAlign==='center') bx=x-w/2; if(ctx.textAlign==='right') bx=x-w+4; let by=y-h+4; if(ctx.textBaseline==='middle') by=y-h/2; ctx.fillStyle=o.bg; ctx.beginPath(); ctx.roundRect?ctx.roundRect(bx,by,w,h,4):ctx.rect(bx,by,w,h); ctx.fill(); } ctx.fillStyle=o.color||C.ink; ctx.fillText(s,x,y); ctx.restore(); }
+function gridLines(v,G,color=C.grid,lw=1){ const ctx=v.ctx; ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.beginPath(); for(let i=0;i<=G.nx;i++){const X=v.X(G.x0+i*G.h); ctx.moveTo(X,v.Y(G.y0)); ctx.lineTo(X,v.Y(G.y0+G.ny*G.h));} for(let j=0;j<=G.ny;j++){const Y=v.Y(G.y0+j*G.h); ctx.moveTo(v.X(G.x0),Y); ctx.lineTo(v.X(G.x0+G.nx*G.h),Y);} ctx.stroke(); ctx.restore(); }
+function cells(v,G,vals,colorFn,alpha=1,nums=false,numDig=2,numMin=0.005){ const ctx=v.ctx; for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){ const val=vals[j*G.nx+i]; const x0=v.X(G.x0+i*G.h),y0=v.Y(G.y0+(j+1)*G.h),w=v.X(G.x0+(i+1)*G.h)-x0,h=v.Y(G.y0+j*G.h)-y0; ctx.fillStyle=rgb(colorFn(val),alpha); ctx.fillRect(x0,y0,w,h); if(nums&&Math.abs(val)>=numMin){ const lum=colorFn(val); const dark=(lum[0]*.3+lum[1]*.59+lum[2]*.11)<140; txt(ctx,de(val,numDig),x0+w/2,y0+h/2,{align:'center',base:'middle',font:`${Math.min(12,Math.max(8,w/4.2))}px system-ui`,color:dark?'#fff':'#111'}); } } }
+
+function wn2(px,py,P,closed){ let s=0; const n=P.length,m=closed?n:n-1; for(let i=0;i<m;i++){ const a=P[i],b=P[(i+1)%n]; const ax=a[0]-px,ay=a[1]-py,bx=b[0]-px,by=b[1]-py; s+=Math.atan2(ax*by-ay*bx,ax*bx+ay*by);} return s/TAU; }
+function segCell(a,b,cx0,cx1,y0,y1,g){ const ax=a[0],bx=b[0]; if(ax===bx) return 0; const s=bx>ax?1:-1; const u0=Math.max(Math.min(ax,bx),cx0),u1=Math.min(Math.max(ax,bx),cx1); if(u0>=u1) return 0;
+  const k=(b[1]-a[1])/(bx-ax); const yAt=x=>a[1]+k*(x-ax); const cl=y=>y<y0?y0:(y>y1?y1:y); const gc=cl(g);
+  const xs=[u0,u1]; if(k!==0){ for(const yy of [y0,y1]){ const x=ax+(yy-a[1])/k; if(x>u0&&x<u1) xs.push(x);} xs.sort((p,q)=>p-q); }
+  let I=0; for(let i=0;i<xs.length-1;i++){ const xa=xs[i],xb=xs[i+1]; I+=(xb-xa)*((cl(yAt(xa))-gc)+(cl(yAt(xb))-gc))/2; } return -s*I; }
+function voxShadow(P,closed,G,g,onlySeg){ const res=new Float64Array(G.nx*G.ny); const n=P.length,m=closed?n:n-1,A=G.h*G.h; if(g===undefined) g=G.y0;
+  for(let s=0;s<m;s++){ if(onlySeg!==undefined&&s!==onlySeg) continue; const a=P[s],b=P[(s+1)%n]; if(a[0]===b[0]) continue; const i0=Math.max(0,Math.floor((Math.min(a[0],b[0])-G.x0)/G.h)), i1=Math.min(G.nx-1,Math.floor((Math.max(a[0],b[0])-G.x0)/G.h));
+    for(let i=i0;i<=i1;i++){ const cx0=G.x0+i*G.h; for(let j=0;j<G.ny;j++){ const cy0=G.y0+j*G.h; const val=segCell(a,b,cx0,cx0+G.h,cy0,cy0+G.h,g); if(val!==0) res[j*G.nx+i]+=val/A; } } }
+  return res; }
+function voxSS(P,closed,G,ns){ const res=new Float64Array(G.nx*G.ny); for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){ let s=0; for(let b=0;b<ns;b++)for(let a=0;a<ns;a++) s+=wn2(G.x0+(i+(a+.5)/ns)*G.h,G.y0+(j+(b+.5)/ns)*G.h,P,closed); res[j*G.nx+i]=s/(ns*ns);} return res; }
+function clipSeg(a,b,x0,x1,y0,y1){ let t0=0,t1=1; const dx=b[0]-a[0],dy=b[1]-a[1]; const p=[-dx,dx,-dy,dy],q=[a[0]-x0,x1-a[0],a[1]-y0,y1-a[1]]; for(let k=0;k<4;k++){ if(p[k]===0){ if(q[k]<0) return null; } else { const r=q[k]/p[k]; if(p[k]<0){ if(r>t1) return null; if(r>t0) t0=r; } else { if(r<t0) return null; if(r<t1) t1=r; } } } return t0<t1?[t0,t1]:null; }
+function dVox(P,closed,G,k,e){ const res=new Float64Array(G.nx*G.ny); const n=P.length,m=closed?n:n-1,A=G.h*G.h;
+  for(let s=0;s<m;s++){ const i0=s,i1=(s+1)%n; if(i0!==k&&i1!==k) continue; const a=P[i0],b=P[i1]; const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy); if(L<1e-12) continue; const en=(e[0]*dy-e[1]*dx)/L;
+    for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){ const cx0=G.x0+i*G.h,cy0=G.y0+j*G.h; const c=clipSeg(a,b,cx0,cx0+G.h,cy0,cy0+G.h); if(!c) continue; const tm=(c[0]+c[1])/2; const lam=(i1===k)?tm:1-tm; res[j*G.nx+i]+=en*L*(c[1]-c[0])*lam/A; } }
+  return res; }
+function backprop(P,closed,G,adj){ const n=P.length,m=closed?n:n-1,A=G.h*G.h; const gr=new Float64Array(2*n);
+  for(let s=0;s<m;s++){ const i0=s,i1=(s+1)%n,a=P[i0],b=P[i1]; const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy); if(L<1e-12) continue; const nx_=dy/L,ny_=-dx/L;
+    const ci0=Math.max(0,Math.floor((Math.min(a[0],b[0])-G.x0)/G.h)),ci1=Math.min(G.nx-1,Math.floor((Math.max(a[0],b[0])-G.x0)/G.h)),cj0=Math.max(0,Math.floor((Math.min(a[1],b[1])-G.y0)/G.h)),cj1=Math.min(G.ny-1,Math.floor((Math.max(a[1],b[1])-G.y0)/G.h));
+    for(let j=cj0;j<=cj1;j++)for(let i=ci0;i<=ci1;i++){ const ad=adj[j*G.nx+i]; if(ad===0) continue; const cx0=G.x0+i*G.h,cy0=G.y0+j*G.h; const c=clipSeg(a,b,cx0,cx0+G.h,cy0,cy0+G.h); if(!c) continue; const len=L*(c[1]-c[0]),tm=(c[0]+c[1])/2; const wb=ad*len*tm/A,wa=ad*len*(1-tm)/A; gr[2*i0]+=wa*nx_; gr[2*i0+1]+=wa*ny_; gr[2*i1]+=wb*nx_; gr[2*i1+1]+=wb*ny_; } }
+  return gr; }
+function lapReg(P,P0,closed){ const n=P.length,gr=new Float64Array(2*n); let E=0; const nb=i=>{const im=closed?(i-1+n)%n:i-1, ip=closed?(i+1)%n:i+1; return (im<0||ip>=n)?null:[im,ip];};
+  for(let i=0;i<n;i++){ const q=nb(i); if(!q) continue; const [im,ip]=q; const dx=(P[i][0]-(P[im][0]+P[ip][0])/2)-(P0[i][0]-(P0[im][0]+P0[ip][0])/2), dy=(P[i][1]-(P[im][1]+P[ip][1])/2)-(P0[i][1]-(P0[im][1]+P0[ip][1])/2); E+=dx*dx+dy*dy; gr[2*i]+=2*dx; gr[2*i+1]+=2*dy; gr[2*im]-=dx; gr[2*im+1]-=dy; gr[2*ip]-=dx; gr[2*ip+1]-=dy; }
+  for(let i=0;i<n;i++){ const dx=P[i][0]-P0[i][0],dy=P[i][1]-P0[i][1]; E+=0.002*(dx*dx+dy*dy); gr[2*i]+=0.004*dx; gr[2*i+1]+=0.004*dy; }
+  return {E,gr}; }
+function makeAdam(n,lr){ return {m:new Float64Array(n),v:new Float64Array(n),t:0,lr,step(x,g){ this.t++; const b1=0.9,b2=0.999,c1=1-Math.pow(b1,this.t),c2=1-Math.pow(b2,this.t); for(let i=0;i<n;i++){ this.m[i]=b1*this.m[i]+(1-b1)*g[i]; this.v[i]=b2*this.v[i]+(1-b2)*g[i]*g[i]; x[i]-=this.lr*(this.m[i]/c1)/(Math.sqrt(this.v[i]/c2)+1e-8); } }}; }
+function clipPoly(P,x0,y0,x1,y1){ let o=P; const E=[[p=>p[0]>=x0,(a,b)=>{const t=(x0-a[0])/(b[0]-a[0]);return [x0,a[1]+t*(b[1]-a[1])];}],[p=>p[0]<=x1,(a,b)=>{const t=(x1-a[0])/(b[0]-a[0]);return [x1,a[1]+t*(b[1]-a[1])];}],[p=>p[1]>=y0,(a,b)=>{const t=(y0-a[1])/(b[1]-a[1]);return [a[0]+t*(b[0]-a[0]),y0];}],[p=>p[1]<=y1,(a,b)=>{const t=(y1-a[1])/(b[1]-a[1]);return [a[0]+t*(b[0]-a[0]),y1];}]];
+  for(const [ins,isx] of E){ const I=o; o=[]; for(let i=0;i<I.length;i++){ const cur=I[i],prev=I[(i+I.length-1)%I.length],ci=ins(cur),pi=ins(prev); if(ci){ if(!pi) o.push(isx(prev,cur)); o.push(cur);} else if(pi) o.push(isx(prev,cur)); } if(!o.length) break; } return o; }
+function polyArea(P){ let s=0; for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length]; s+=a[0]*b[1]-b[0]*a[1];} return s/2; }
+function erf(x){ const s=x<0?-1:1; x=Math.abs(x); const t=1/(1+0.3275911*x); const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x); return s*y; }
+const Phi=(x,s)=>0.5*(1+erf(x/(s*Math.SQRT2)));
+const gau=(x,s)=>Math.exp(-x*x/(2*s*s))/(s*Math.sqrt(TAU));
+
+const _inited=new WeakSet(), _visible=new Set();
+function initDemo(el){ if(_inited.has(el)) return; const fn=DEMOS[el.dataset.demo]; if(!fn) return; _inited.add(el); try{ fn(el); }catch(err){ console.error('Demo '+el.dataset.demo,err); el.insertAdjacentHTML('beforeend','<div class="readout" style="color:#b91c1c">Error in this demo: '+err.message+'</div>'); } }
+function registerDemo(id,fn){ DEMOS[id]=fn; document.querySelectorAll(`[data-demo="${id}"]`).forEach(el=>{ if(_visible.has(el)) initDemo(el); }); }
+window.registerDemo=registerDemo;
+function loop(el,frame){ let last=performance.now(); const tick=now=>{ const dt=Math.min(0.05,(now-last)/1000); last=now; if(el._vis!==false) frame(dt); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+
+const tickDig=x=>Math.abs(x-Math.round(x))<1e-9?0:(Math.abs(x*10-Math.round(x*10))<1e-9?1:2);
+function niceTicks(a,b,n=5){ const raw=(b-a)/n, mag=Math.pow(10,Math.floor(Math.log10(raw))), f=raw/mag, st=(f<1.5?1:f<3?2:f<7?5:10)*mag; const t=[]; for(let k=Math.ceil(a/st-1e-9);k*st<=b+1e-9;k++) t.push(Math.abs(k*st)<1e-12?0:k*st); return t; }
+const niceTop=m=>{ m=Math.max(m,1); const t=niceTicks(0,m,4), st=t[1]-t[0]; let top=t[t.length-1]; while(top<m-1e-12) top+=st; return top; };
+function clipTo(v){ const ctx=v.ctx,r=v.rect; ctx.save(); ctx.beginPath(); ctx.rect(r.x,r.y,r.w,r.h); ctx.clip(); }
+function axes(v,o={}){ const ctx=v.ctx,r=v.rect, xt=o.xt||niceTicks(v.xmin,v.xmax,5), yt=o.yt||niceTicks(v.ymin,v.ymax,4);
+  ctx.save();
+  if(o.bg){ ctx.fillStyle=o.bg; ctx.fillRect(r.x,r.y,r.w,r.h); }
+  if(o.grid!==false){ ctx.strokeStyle='#e8edf3'; ctx.lineWidth=1; ctx.beginPath(); for(const x of xt){ ctx.moveTo(v.X(x),r.y); ctx.lineTo(v.X(x),r.y+r.h); } for(const y of yt){ ctx.moveTo(r.x,v.Y(y)); ctx.lineTo(r.x+r.w,v.Y(y)); } ctx.stroke(); }
+  if(o.zero!==false){ ctx.strokeStyle='#64748b'; ctx.lineWidth=1.2; ctx.beginPath(); if(v.ymin<0&&v.ymax>0){ ctx.moveTo(r.x,v.Y(0)); ctx.lineTo(r.x+r.w,v.Y(0)); } if(v.xmin<0&&v.xmax>0){ ctx.moveTo(v.X(0),r.y); ctx.lineTo(v.X(0),r.y+r.h); } ctx.stroke(); }
+  ctx.strokeStyle='#94a3b8'; ctx.lineWidth=1; ctx.strokeRect(r.x,r.y,r.w,r.h); ctx.restore();
+  xt.forEach(x=>txt(ctx,o.xf?o.xf(x):de(x,tickDig(x)),v.X(x),r.y+r.h+13,{align:'center',font:'11px system-ui',color:'#64748b'}));
+  yt.forEach(y=>txt(ctx,o.yf?o.yf(y):de(y,tickDig(y)),r.x-4,v.Y(y)+4,{align:'right',font:'11px system-ui',color:'#64748b'}));
+  if(o.xl) txt(ctx,o.xl,r.x+r.w,r.y+r.h+27,{align:'right',font:'italic 12.5px system-ui',color:'#334155'});
+  if(o.yl) txt(ctx,o.yl,r.x+6,r.y+15,{font:'italic 12.5px system-ui',color:'#334155',bg:'rgba(255,255,255,.85)'});
+  if(o.title) txt(ctx,o.title,r.x,r.y-8,{font:'bold 12.5px system-ui'}); }
+function fplot(v,f,x0,x1,col,w=2.5,n=300,dash){ const ctx=v.ctx; clipTo(v); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.lineJoin='round'; if(dash) ctx.setLineDash(dash); ctx.beginPath(); let pen=false; for(let s=0;s<=n;s++){ const x=x0+(x1-x0)*s/n, y=f(x); if(!isFinite(y)){ pen=false; continue; } const X=v.X(x),Y=v.Y(y); pen?ctx.lineTo(X,Y):ctx.moveTo(X,Y); pen=true; } ctx.stroke(); ctx.restore(); }
+function tline(v,x,y,m,half,col,w=2){ const ctx=v.ctx; clipTo(v); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.moveTo(v.X(x-half),v.Y(y-m*half)); ctx.lineTo(v.X(x+half),v.Y(y+m*half)); ctx.stroke(); ctx.restore(); }
+function vline(v,x,col,dash=[4,3],w=1.3){ const ctx=v.ctx,r=v.rect; ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(v.X(x),r.y); ctx.lineTo(v.X(x),r.y+r.h); ctx.stroke(); ctx.restore(); }
+
+function makeOpt(P0,closed,G,task,kappa,lr){ const st={P0:P0.map(p=>p.slice()),P:P0.map(p=>p.slice()),closed,G,task,kappa,alpha:1,iter:0,adam:makeAdam(2*P0.length,lr),last:null,lr};
+  st.reset=()=>{ st.P=st.P0.map(p=>p.slice()); st.iter=0; st.adam=makeAdam(2*st.P0.length,st.lr); st.eval(); };
+  st.eval=()=>{ const W=voxShadow(st.P,st.closed,st.G,st.G.y0); const T=st.task(W,st); const gT=backprop(st.P,st.closed,st.G,T.adj); const R=lapReg(st.P,st.P0,st.closed); st.last={W,T,R,gT}; return st.last; };
+  st.step=()=>{ const L=st.eval(); const n=st.P.length,x=new Float64Array(2*n),g=new Float64Array(2*n); for(let i=0;i<n;i++){x[2*i]=st.P[i][0];x[2*i+1]=st.P[i][1];} const a=st.alpha*st.kappa; for(let i=0;i<2*n;i++) g[i]=L.gT[i]+a*L.R.gr[i]; st.adam.step(x,g); for(let i=0;i<n;i++){st.P[i][0]=x[2*i];st.P[i][1]=x[2*i+1];} st.iter++; };
+  return st; }
+
+registerDemo('window', el=>{
+  const c=el.querySelector('canvas'); const v=new View(c,0,9,0,9*360/760); const ctx=v.ctx;
+  const P=[[1.4,0.8],[4.2,0.6],[5.4,1.9],[7.6,1.4],[7.9,3.4],[4.6,3.9],[2.0,3.6]];
+  const X=[5.3,1.9]; const oK=opt(el,'k'),oS=opt(el,'s'),oF=opt(el,'field'); let off=null;
+  const boxVal=(x,y,s)=>{ const q=clipPoly(P,x-s/2,y-s/2,x+s/2,y+s/2); return q.length>2?polyArea(q)/(s*s):0; };
+  const gauVal=(x,y,sg)=>{ const n=41; let S=0,W=0; for(let b=0;b<n;b++)for(let a=0;a<n;a++){ const u=-3*sg+6*sg*(a+.5)/n,w_=-3*sg+6*sg*(b+.5)/n; const wt=Math.exp(-(u*u+w_*w_)/(2*sg*sg)); W+=wt; if(wn2(x+u,y+w_,P,true)>0.5) S+=wt; } return S/W; };
+  function draw(){ ctx.clearRect(0,0,c.lw,c.lh); const s=+oS.value,isBox=oK.value==='box';
+    if(oF.checked){ const F=computeField(v,6,(x,y)=>boxVal(x,y,s)); off=fieldImg(F,wnRGB,off); drawImg(v,off,F); } else { ctx.fillStyle='#f3f4f6'; ctx.fillRect(0,0,c.lw,c.lh); drawPoly(v,P,true,{fill:'rgba(59,130,246,.35)',stroke:null}); }
+    drawPoly(v,P,true,{stroke:C.bnd,width:3}); drawArrows(v,P,true,{color:C.bnd});
+    let val,txtK;
+    if(isBox){ const q=clipPoly(P,X[0]-s/2,X[1]-s/2,X[0]+s/2,X[1]+s/2); if(q.length>2) drawPoly(v,q,true,{fill:'rgba(124,58,237,.35)',stroke:null});
+      ctx.save(); ctx.fillStyle='rgba(124,58,237,.10)'; ctx.strokeStyle=C.grad; ctx.lineWidth=2.5; const x0=v.X(X[0]-s/2),y0=v.Y(X[1]+s/2); ctx.fillRect(x0,y0,s*v.sx,s*v.sy); ctx.strokeRect(x0,y0,s*v.sx,s*v.sy); ctx.restore();
+      const a=q.length>2?polyArea(q):0; val=a/(s*s); txtK=`${de(val,3)}`; }
+    else { const sg=s/2, R=3*sg*v.sx; const gx=v.X(X[0]),gy=v.Y(X[1]); const gd=ctx.createRadialGradient(gx,gy,0,gx,gy,R); gd.addColorStop(0,'rgba(124,58,237,.55)'); gd.addColorStop(0.33,'rgba(124,58,237,.25)'); gd.addColorStop(1,'rgba(124,58,237,0)'); ctx.save(); ctx.fillStyle=gd; ctx.beginPath(); ctx.arc(gx,gy,R,0,TAU); ctx.fill(); ctx.strokeStyle='rgba(124,58,237,.5)'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.arc(gx,gy,sg*v.sx,0,TAU); ctx.stroke(); ctx.restore();
+      val=gauVal(X[0],X[1],sg); txtK=`${de(val,3)}`; }
+    disc(v,X,6,C.grad,'#fff',2); txt(ctx,'occupancy = '+de(val,2),clamp(v.X(X[0]+s/2)+8,8,c.lw-130),clamp(v.Y(X[1]+s/2)+4,18,c.lh-8),{font:'bold 15px system-ui',color:'#4c1d95',bg:'rgba(255,255,255,.88)'});
+    if(oF.checked) txt(ctx,'colour = occupancy of a voxel centred here (blue = 1, white = 0)',10,20,{font:'12.5px system-ui',bg:'rgba(255,255,255,.9)'});
+    out(el).textContent=`${txtK}`; }
+  [oK,oS,oF].forEach(o=>o.addEventListener('input',draw)); oK.addEventListener('change',draw);
+  draggable(c,v,()=>[{x:X[0],y:X[1],r:16,move:(x,y)=>{X[0]=clamp(x,0,9);X[1]=clamp(y,0,4.26);}},...ptH(P)],draw);
+  draw();
+});
+
+registerDemo('wn2d', el=>{
+  const c=el.querySelector('canvas'); const v=new View(c,-5.4,5.4,-3.45,3.45); const ctx=v.ctx;
+  const presets={ blob:()=>[[-3,-1.6],[-0.5,-2.3],[2.6,-1.8],[3.4,0.4],[1.6,2.3],[-1.2,2.0],[-3.4,0.9]],
+    double:()=>{const P=[];for(let k=0;k<20;k++){const f=4*PI*k/20;const r=2.0+0.95*Math.sin(f/2+0.3);P.push([1.35*r*Math.cos(f),0.95*r*Math.sin(f)]);}return P;},
+    eight:()=>{const P=[];for(let k=0;k<18;k++){const f=TAU*k/18;P.push([3.8*Math.sin(f),2.6*Math.sin(f)*Math.cos(f)]);}return P;} };
+  const pDef={blob:[0.3,0.2],double:[0.3,0.25],eight:[2.0,0.3]};
+  const oOpen=opt(el,'open'), oHeat=opt(el,'heat'), oPre=opt(el,'preset');
+  let P=presets[oPre.value](), p=pDef[oPre.value].slice(), u=0, playing=false, hold=0, dirty=true, F=null, off=null;
+  const closed=()=>!oOpen.checked;
+  function geom(){ const cl=closed(),n=P.length,m=cl?n:n-1; const L=[0]; for(let i=0;i<m;i++){const a=P[i],b=P[(i+1)%n]; L.push(L[i]+Math.hypot(b[0]-a[0],b[1]-a[1]));} return {m,L}; }
+  const ang=(a,b)=>{const ax=a[0]-p[0],ay=a[1]-p[1],bx=b[0]-p[0],by=b[1]-p[1]; return Math.atan2(ax*by-ay*bx,ax*bx+ay*by);};
+  function draw(){
+    const cl=closed(); ctx.clearRect(0,0,c.lw,c.lh);
+    const showHeat=oHeat.checked||!cl;
+    if(showHeat){ if(dirty||!F){ F=computeField(v,4,(x,y)=>wn2(x,y,P,cl)); off=fieldImg(F,wnRGB,off); dirty=false; } drawImg(v,off,F); }
+    if(showHeat&&!cl){ for(let x=-4.8;x<=4.9;x+=1.2)for(let y=-2.9;y<=3.0;y+=1.15){ const w=wn2(x,y,P,cl); txt(ctx,de(w,2),v.X(x),v.Y(y),{align:'center',base:'middle',font:'11px system-ui',bg:'rgba(255,255,255,.72)'}); } }
+    drawPoly(v,P,cl,{width:2.5}); drawArrows(v,P,cl);
+    P.forEach(q=>disc(v,q,5,'#111827','#fff'));
+    if(!cl){ disc(v,P[0],7,C.bnd,'#fff',2); disc(v,P[P.length-1],7,C.bnd,'#fff',2); }
+    const w=wn2(p[0],p[1],P,cl);
+    const {m,L}=geom(); const Ltot=L[m];
+    if(u>0||playing){ const s=Math.min(u,1)*Ltot; let k=0; while(k<m-1&&L[k+1]<s) k++; const a=P[k],b=P[(k+1)%P.length]; const t=(s-L[k])/((L[k+1]-L[k])||1); const r=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+      let acc=0; for(let i=0;i<k;i++) acc+=ang(P[i],P[(i+1)%P.length]); acc+=ang(a,r);
+      const a0=Math.atan2(P[0][1]-p[1],P[0][0]-p[0]); ctx.save(); ctx.strokeStyle=C.pos; ctx.lineWidth=3; ctx.beginPath(); const steps=Math.max(2,Math.ceil(Math.abs(acc)/0.05)); for(let i=0;i<=steps;i++){ const th=a0+acc*i/steps; const rr=22+8*Math.abs(acc*i/steps)/TAU; const X=v.X(p[0])+rr*Math.cos(th),Y=v.Y(p[1])-rr*Math.sin(th); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke(); ctx.restore();
+      arrowPx(ctx,v.X(p[0]),v.Y(p[1]),v.X(r[0]),v.Y(r[1]),C.grad,2,10); disc(v,r,7,C.pos,'#fff',2);
+      txt(ctx,`turned: ${de(acc/TAU,2)} turns`,14,c.lh-16,{font:'bold 15px system-ui',bg:'rgba(255,255,255,.88)',color:'#14532d'}); }
+    disc(v,p,8,C.grad,'#fff',2); txt(ctx,'p',v.X(p[0])+10,v.Y(p[1])-10,{font:'bold 15px system-ui',color:C.grad});
+    txt(ctx,`w(p) = ${de(w,2)}`,14,26,{font:'bold 20px system-ui',bg:'rgba(255,255,255,.88)'});
+    let deg=0; const n=P.length,mm=cl?n:n-1; for(let i=0;i<mm;i++) deg+=ang(P[i],P[(i+1)%n])*180/PI;
+    out(el).textContent=`w(p) = Σαⱼ / 2π = ${de(deg,1)}° / 360° = ${de(w,3)}   (${cl?'closed':'open'} curve with ${mm} edges)`;
+  }
+  const pb=act(el,'play',()=>{ playing=!playing; if(playing) u=0; pb.textContent=playing?'⏸ Stop':'▶ Walk the curve'; draw(); });
+  oOpen.onchange=()=>{dirty=true;draw();}; oHeat.onchange=draw;
+  oPre.onchange=()=>{ P=presets[oPre.value](); p=pDef[oPre.value].slice(); dirty=true; u=0; draw(); };
+  draggable(c,v,()=>[...ptH(P,{r:11}),{x:p[0],y:p[1],r:14,move:(x,y)=>{p[0]=x;p[1]=y;}}],h=>{ if(h&&h.r===11) dirty=true; draw(); });
+  loop(el,dt=>{ if(!playing) return; if(hold>0){ hold-=dt; if(hold<=0){u=0;} draw(); return; } u+=dt/6; if(u>=1){u=1; hold=1.6;} draw(); });
+  draw();
+});
+
+registerDemo('sample', el=>{
+  const c=el.querySelector('canvas'); const v=new View(c,0,8,0,6,{x:10,y:10,w:440,h:330}); const ctx=v.ctx;
+  const pv=new View(c,-1,1,-0.12,1.12,{x:500,y:40,w:240,h:230});
+  const P0=[[2.0,1.3],[5.4,1.0],[6.3,3.1],[5.0,4.9],[2.6,4.6],[1.5,2.9]];
+  const oT=opt(el,'t'),oR=opt(el,'res'),oB=opt(el,'box'); let sel=null;
+  const grid=()=>{ const h=+oR.value; return {x0:0,y0:0,h,nx:Math.round(8/h),ny:Math.round(6/h)}; };
+  const shifted=t=>P0.map(p=>[p[0]+t,p[1]]);
+  const fill=(P,G,i,j)=>{ const q=clipPoly(P,G.x0+i*G.h,G.y0+j*G.h,G.x0+(i+1)*G.h,G.y0+(j+1)*G.h); return q.length>2?polyArea(q)/(G.h*G.h):0; };
+  const pt=(P,G,i,j)=>wn2(G.x0+(i+.5)*G.h,G.y0+(j+.5)*G.h,P,true)>0.5?1:0;
+  function draw(){ ctx.clearRect(0,0,c.lw,c.lh); const G=grid(),t=+oT.value,P=shifted(t); if(!sel) sel=[Math.floor(6.2/G.h),Math.floor(3/G.h)]; const [si,sj]=sel;
+    const vals=new Float64Array(G.nx*G.ny); for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++) vals[j*G.nx+i]=oB.checked?fill(P,G,i,j):pt(P,G,i,j);
+    cells(v,G,vals,wnRGB,0.9,oB.checked&&G.h>=1,2); gridLines(v,G,'rgba(100,116,139,.35)');
+    drawPoly(v,P,true,{stroke:C.bnd,width:2.5}); drawArrows(v,P,true,{color:C.bnd,size:5});
+    if(!oB.checked) for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++) disc(v,[G.x0+(i+.5)*G.h,G.y0+(j+.5)*G.h],2.6,vals[j*G.nx+i]?'#1e3a8a':'#9ca3af');
+    ctx.save(); ctx.strokeStyle=C.grad; ctx.lineWidth=3; ctx.strokeRect(v.X(si*G.h),v.Y((sj+1)*G.h),G.h*v.sx,G.h*v.sy); ctx.restore();
+    const r=pv.rect; ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.strokeRect(r.x,r.y,r.w,r.h); ctx.setLineDash([3,3]); ctx.beginPath(); for(const yy of [0,1]){ ctx.moveTo(r.x,pv.Y(yy)); ctx.lineTo(r.x+r.w,pv.Y(yy)); } ctx.stroke(); ctx.restore();
+    txt(ctx,`selected voxel (purple)`,r.x,r.y-12,{font:'bold 12.5px system-ui'}); txt(ctx,'1',r.x-6,pv.Y(1)+4,{align:'right',font:'11px system-ui'}); txt(ctx,'0',r.x-6,pv.Y(0)+4,{align:'right',font:'11px system-ui'});
+    txt(ctx,'−1',r.x,r.y+r.h+14,{font:'11px system-ui'}); txt(ctx,'+1',r.x+r.w,r.y+r.h+14,{align:'right',font:'11px system-ui'}); txt(ctx,'shape position',r.x+r.w/2,r.y+r.h+14,{align:'center',font:'11.5px system-ui'});
+    const N=200; for(const [fn,col,w] of [[pt,'#6b7280',3],[fill,C.inside,2.5]]){ ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath(); for(let s=0;s<=N;s++){ const tt=-1+2*s/N, val=fn(shifted(tt),G,si,sj); s?ctx.lineTo(pv.X(tt),pv.Y(val)):ctx.moveTo(pv.X(tt),pv.Y(val)); } ctx.stroke(); ctx.restore(); }
+    ctx.save(); ctx.strokeStyle=C.grad; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(pv.X(t),r.y); ctx.lineTo(pv.X(t),r.y+r.h); ctx.stroke(); ctx.restore();
+    txt(ctx,'grey: one sample',r.x,r.y+r.h+34,{font:'12px system-ui',color:'#4b5563'}); txt(ctx,'blue: average (occupancy)',r.x,r.y+r.h+52,{font:'12px system-ui',color:'#1d4ed8'});
+    const d=1e-3, p0=pt(P,G,si,sj), f0=fill(P,G,si,sj), dp=(pt(shifted(t+d),G,si,sj)-pt(shifted(t-d),G,si,sj))/(2*d), df=(fill(shifted(t+d),G,si,sj)-fill(shifted(t-d),G,si,sj))/(2*d);
+    out(el).textContent=`sample ${p0}   average ${de(f0,3)}   slopes ${dp===0?'0':'undefined'} / ${de(df,3)}`; }
+  c.addEventListener('pointerdown',e=>{ const [x,y,px,py]=v.evt(e); if(!v.inside(px,py)) return; const G=grid(); sel=[clamp(Math.floor(x/G.h),0,G.nx-1),clamp(Math.floor(y/G.h),0,G.ny-1)]; draw(); });
+  oT.addEventListener('input',draw); oB.addEventListener('change',draw); oR.addEventListener('change',()=>{ sel=null; draw(); });
+  draw();
+});
+
+registerDemo('wtderiv', el=>{
+  const c=el.querySelector('canvas'); const ctx=hi(c);
+  const L=new View(c,0,6.2,0,6.2*364/420,{x:8,y:8,w:420,h:364});
+  const G=new View(c,-0.8,0.8,-0.05,1.05,{x:505,y:34,w:240,h:250});
+  const P0=[[0.6,0.9],[3.0,0.6],[5.0,1.3],[4.7,3.6],[3.1,4.6],[1.0,3.9]], n=P0.length;
+  const X=[4.75,2.3]; let k=2;
+  const oT=opt(el,'t'),oK=opt(el,'k'),oS=opt(el,'s');
+  const YM=L.ymax-0.1;
+  const dir=()=>{ const a=P0[(k-1+n)%n],b=P0[k],q=P0[(k+1)%n]; const n1=[b[1]-a[1],a[0]-b[0]],n2=[q[1]-b[1],b[0]-q[0]]; const l1=Math.hypot(n1[0],n1[1])||1,l2=Math.hypot(n2[0],n2[1])||1; const d=[n1[0]/l1+n2[0]/l2,n1[1]/l1+n2[1]/l2],l=Math.hypot(d[0],d[1]); return l<1e-9?[n1[0]/l1,n1[1]/l1]:[d[0]/l,d[1]/l]; };
+  const shape=(t,d)=>P0.map((p,i)=>i===k?[p[0]+t*d[0],p[1]+t*d[1]]:p);
+  const GL=[[-0.9324695142,0.1713244924],[-0.6612093865,0.3607615730],[-0.2386191861,0.4679139346],[0.2386191861,0.4679139346],[0.6612093865,0.3607615730],[0.9324695142,0.1713244924]];
+  const quad=(f,m)=>{ let s=0; const h=1/m; for(let j=0;j<m;j++) for(const [z,wq] of GL) s+=wq*h/2*f(j*h+h*(z+1)/2); return s; };
+  const win=s=>[X[0]-s/2,X[0]+s/2,X[1]-s/2,X[1]+s/2];
+  const boxVal=(P,s)=>{ const [x0,x1,y0,y1]=win(s); const q=clipPoly(P,x0,y0,x1,y1); return q.length>2?polyArea(q)/(s*s):0; };
+  const gauVal=(P,sg)=>{ let S=0; for(let i=0;i<n;i++){ const a=P[i],b=P[(i+1)%n],dx=b[0]-a[0],dy=b[1]-a[1]; if(Math.abs(dy)<1e-14) continue; const m=Math.max(2,Math.ceil(Math.hypot(dx,dy)/(sg/2)));
+      S+=quad(t=>-Phi(X[0]-(a[0]+t*dx),sg)*gau(X[1]-(a[1]+t*dy),sg)*dy,m); } return S; };
+  const value=(P,isBox,s)=>isBox?boxVal(P,s):gauVal(P,s/2);
+  const moving=()=>[[(k-1+n)%n,k],[k,(k+1)%n]];
+  function deriv(P,d,isBox,s){ let S=0,len=0; const sg=s/2,[x0,x1,y0,y1]=win(s);
+    for(const [i0,i1] of moving()){ const a=P[i0],b=P[i1],dx=b[0]-a[0],dy=b[1]-a[1],Ls=Math.hypot(dx,dy); if(Ls<1e-12) continue; const en=(d[0]*dy-d[1]*dx)/Ls;
+      if(isBox){ const cl=clipSeg(a,b,x0,x1,y0,y1); if(!cl) continue; const [t0,t1]=cl, I2=(t1*t1-t0*t0)/2; len+=Ls*(t1-t0); S+=en*Ls*(i1===k?I2:(t1-t0)-I2)/(s*s); }
+      else { const m=Math.max(2,Math.ceil(Ls/(sg/2))); S+=en*Ls*quad(t=>(i1===k?t:1-t)*gau(X[0]-(a[0]+t*dx),sg)*gau(X[1]-(a[1]+t*dy),sg),m); } }
+    return {S,len}; }
+  const path=P=>{ P.forEach((p,i)=>i?ctx.lineTo(L.X(p[0]),L.Y(p[1])):ctx.moveTo(L.X(p[0]),L.Y(p[1]))); ctx.closePath(); };
+  function strips(P,Q,al){ for(const [A,B,col] of [[Q,P,'22,163,74'],[P,Q,'220,38,38']]){ ctx.save(); ctx.beginPath(); ctx.rect(L.rect.x,L.rect.y,L.rect.w,L.rect.h); path(B); ctx.clip('evenodd'); ctx.beginPath(); path(A); ctx.fillStyle=`rgba(${col},${al})`; ctx.fill(); ctx.restore(); } }
+  function draw(){ ctx.clearRect(0,0,c.lw,c.lh); const t=+oT.value,s=+oS.value,isBox=oK.value==='box',sg=s/2,d=dir(),P=shape(t,d),Q=shape(t+0.25,d);
+    const [x0,x1,y0,y1]=win(s), k0=gau(0,sg)**2, wt=p=>gau(X[0]-p[0],sg)*gau(X[1]-p[1],sg)/k0, inWin=p=>p[0]>x0&&p[0]<x1&&p[1]>y0&&p[1]<y1;
+    clipTo(L); ctx.fillStyle='#f8fafc'; ctx.fillRect(L.rect.x,L.rect.y,L.rect.w,L.rect.h);
+    drawPoly(L,P,true,{fill:'rgba(59,130,246,.28)',stroke:null});
+    if(isBox){ strips(P,Q,.2); ctx.save(); ctx.beginPath(); ctx.rect(L.X(x0),L.Y(y1),s*L.sx,s*L.sy); ctx.clip(); strips(P,Q,.7); ctx.restore();
+      ctx.save(); ctx.fillStyle='rgba(124,58,237,.07)'; ctx.strokeStyle=C.grad; ctx.lineWidth=2.5; ctx.fillRect(L.X(x0),L.Y(y1),s*L.sx,s*L.sy); ctx.strokeRect(L.X(x0),L.Y(y1),s*L.sx,s*L.sy); ctx.restore(); }
+    else { strips(P,Q,.45); const gx=L.X(X[0]),gy=L.Y(X[1]),R=3*sg*L.sx, gd=ctx.createRadialGradient(gx,gy,0,gx,gy,R); gd.addColorStop(0,'rgba(124,58,237,.38)'); gd.addColorStop(0.33,'rgba(124,58,237,.16)'); gd.addColorStop(1,'rgba(124,58,237,0)');
+      ctx.save(); ctx.fillStyle=gd; ctx.beginPath(); ctx.arc(gx,gy,R,0,TAU); ctx.fill(); ctx.strokeStyle='rgba(124,58,237,.55)'; ctx.setLineDash([4,4]); ctx.lineWidth=1.3; ctx.beginPath(); ctx.arc(gx,gy,sg*L.sx,0,TAU); ctx.stroke(); ctx.restore(); }
+    drawPoly(L,P,true,{stroke:C.bnd,width:2.5}); drawArrows(L,P,true,{color:C.bnd});
+    if(isBox){ ctx.save(); ctx.beginPath(); ctx.rect(L.X(x0),L.Y(y1),s*L.sx,s*L.sy); ctx.clip(); drawPoly(L,P,true,{stroke:'#9a3412',width:6}); ctx.restore(); }
+    else { ctx.save(); ctx.lineCap='round'; ctx.lineWidth=6; for(let i=0;i<n;i++){ const a=P[i],b=P[(i+1)%n]; for(let m=0;m<60;m++){ const p=[a[0]+(b[0]-a[0])*m/60,a[1]+(b[1]-a[1])*m/60],q=[a[0]+(b[0]-a[0])*(m+1)/60,a[1]+(b[1]-a[1])*(m+1)/60],w_=wt([(p[0]+q[0])/2,(p[1]+q[1])/2]); if(w_<0.02) continue; ctx.strokeStyle=`rgba(91,33,182,${0.85*w_})`; ctx.beginPath(); ctx.moveTo(L.X(p[0]),L.Y(p[1])); ctx.lineTo(L.X(q[0]),L.Y(q[1])); ctx.stroke(); } } ctx.restore(); }
+    for(const [i0,i1] of moving()){ const a=P[i0],b=P[i1],dx=b[0]-a[0],dy=b[1]-a[1],Ls=Math.hypot(dx,dy); if(Ls<1e-9) continue; const nx_=dy/Ls,ny_=-dx/Ls,en=d[0]*nx_+d[1]*ny_;
+      for(let m=1;m<=7;m++){ const tt=m/8,lam=i1===k?tt:1-tt,p=[a[0]+tt*dx,a[1]+tt*dy],vn=lam*en,X0=L.X(p[0]),Y0=L.Y(p[1]); ctx.save(); ctx.globalAlpha=isBox?(inWin(p)?1:.3):.25+.75*wt(p); arrowPx(ctx,X0,Y0,X0+vn*nx_*55,Y0-vn*ny_*55,vn>=0?C.pos:C.neg,2.3,7); ctx.restore(); } }
+    P.forEach((p,i)=>disc(L,p,i===k?7:5,i===k?C.grad:C.ink,'#fff',2));
+    const VX=L.X(P[k][0]),VY=L.Y(P[k][1]); arrowPx(ctx,VX,VY,VX+d[0]*55,VY-d[1]*55,C.grad,3.2,10); txt(ctx,'moves',clamp(VX+d[0]*66,30,406),clamp(VY-d[1]*66,18,362),{align:'center',base:'middle',font:'bold 13px system-ui',color:C.grad,bg:'rgba(255,255,255,.85)'});
+    disc(L,X,6,C.grad,'#fff',2); txt(ctx,'x',L.X(X[0])+9,L.Y(X[1])-9,{font:'bold 14px system-ui',color:C.grad});
+    txt(ctx,'green / red: area the outline sweeps over',L.rect.x+6,L.rect.y+18,{font:'12px system-ui',bg:'rgba(255,255,255,.9)'});
+    txt(ctx,isBox?'strong colour: only the part inside the voxel counts':'kernel weight on the outline',L.rect.x+6,L.rect.y+38,{font:'12px system-ui',bg:'rgba(255,255,255,.9)'});
+    ctx.restore();
+    const N=97, ts=[],vs=[]; for(let j=0;j<N;j++){ const tt=-0.8+1.6*j/(N-1); ts.push(tt); vs.push(value(shape(tt,d),isBox,s)); }
+    const val=value(P,isBox,s), D=deriv(P,d,isBox,s), e=1e-4, fd=(value(shape(t+e,d),isBox,s)-value(shape(t-e,d),isBox,s))/(2*e);
+    const lo=Math.min(...vs),hi_=Math.max(...vs), ym0=Math.min(-0.05,lo-0.05), ym1=Math.max(1.05,hi_+0.05); G.set(-0.8,0.8,ym0,ym1);
+    axes(G,{xt:[-0.8,-0.4,0,0.4,0.8],yt:(ym0>=-0.06&&ym1<=1.06)?[0,0.25,0.5,0.75,1]:undefined,xl:'vertex position',yl:'occupancy',title:'occupancy while the vertex moves'});
+    clipTo(G); ctx.strokeStyle='#2563eb'; ctx.lineWidth=2.5; ctx.lineJoin='round'; ctx.beginPath(); ts.forEach((tt,j)=>j?ctx.lineTo(G.X(tt),G.Y(vs[j])):ctx.moveTo(G.X(tt),G.Y(vs[j]))); ctx.stroke(); ctx.restore();
+    tline(G,t,val,D.S,0.3,C.bnd,2.2); disc(G,[t,val],5.5,C.grad,'#fff',2);
+    txt(ctx,'blue: occupancy',G.rect.x,G.rect.y+G.rect.h+44,{font:'12px system-ui',color:'#1d4ed8'});
+    txt(ctx,'dashed: slope from the derivative',G.rect.x,G.rect.y+G.rect.h+62,{font:'12px system-ui',color:'#c2410c'});
+    const lines=[];
+    if(isBox){ const [qx0,qx1,qy0,qy1]=win(s), q=clipPoly(P,qx0,qy0,qx1,qy1), A=q.length>2?polyArea(q):0;
+      lines.push(`w̃(x) = area / |□| = ${de(A,4)} / ${de(s*s,4)} = ${de(val,4)}`);
+      lines.push(`slope ${de(D.S,4)}   finite differences ${de(fd,4)}`);
+      lines.push(D.len>1e-9?`moving edges inside: ${de(D.len,3)}`:'no moving edge inside: slope 0'); }
+    else { lines.push(`w̃(x) = ∫ k_σ(x − x′) w(x′) dA′ = ${de(val,4)}   (σ = s/2 = ${de(sg,2)})`);
+      lines.push(`slope ${de(D.S,4)}   finite differences ${de(fd,4)}`);
+      lines.push(''); }
+    out(el).textContent=lines.join('\n'); }
+  oT.addEventListener('input',draw); oS.addEventListener('input',draw); oK.addEventListener('change',draw);
+  draggable(c,L,()=>{ const d=dir(),t=+oT.value; return [{x:X[0],y:X[1],r:16,move:(x,y)=>{X[0]=clamp(x,0.1,6.1);X[1]=clamp(y,0.1,YM);}},...shape(t,d).map((p,i)=>({x:p[0],y:p[1],r:12,idx:i,move:(x,y)=>{ const off=i===k?+oT.value:0, dd=dir(); P0[i]=[clamp(x,0.1,6.1)-off*dd[0],clamp(y,0.1,YM)-off*dd[1]]; }}))]; },draw,null,(e,h)=>{ if(h&&h.idx!==undefined&&h.idx!==k){ k=h.idx; oT.value=0; draw(); } });
+  draw();
+});
+
+registerDemo('selfint', el=>{
+  const c=el.querySelector('canvas'); const v=new View(c,0,12,0,12*440/760); const ctx=v.ctx;
+  const G={x0:0,y0:0,h:0.5,nx:24,ny:13};
+  const cx=6,cy=3.35,f0=-0.6,f1=f0+TAU*1.2,hw=0.47; const rm=f=>1.45+0.56*(f-f0)/TAU; const N=36; const P0=[];
+  for(let i=0;i<=N;i++){const f=f0+(f1-f0)*i/N; P0.push([cx+(rm(f)+hw)*Math.cos(f),cy+(rm(f)+hw)*Math.sin(f)]);}
+  for(let i=N;i>=0;i--){const f=f0+(f1-f0)*i/N; P0.push([cx+(rm(f)-hw)*Math.cos(f),cy+(rm(f)-hw)*Math.sin(f)]);}
+  const task=W=>{ let E=0,cnt=0; const adj=new Float64Array(W.length); for(let i=0;i<W.length;i++){ if(W[i]>1.001){ E+=W[i]*W[i]; adj[i]=2*W[i]; cnt++; } } return {E,adj,cnt}; };
+  const st=makeOpt(P0,true,G,task,6,0.02); let running=false;
+  const al=opt(el,'alpha'), gchk=opt(el,'grad');
+  function draw(){ const L=st.last||st.eval(); ctx.clearRect(0,0,c.lw,c.lh);
+    cells(v,G,L.W,wnRGB,0.9,false); gridLines(v,G,'rgba(100,116,139,.25)');
+    ctx.save(); ctx.strokeStyle=C.neg; ctx.lineWidth=2.5; for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){ if(L.W[j*G.nx+i]>1.001){ ctx.strokeRect(v.X(i*G.h)+1.5,v.Y((j+1)*G.h)+1.5,G.h*v.sx-3,G.h*v.sy-3);} } ctx.restore();
+    drawPoly(v,st.P0,true,{stroke:'#94a3b8',dash:[5,4],width:1.5});
+    drawPoly(v,st.P,true,{width:2}); drawArrows(v,st.P,true,{size:5});
+    if(gchk.checked){ const g=L.gT; let mx=1e-9; for(let i=0;i<st.P.length;i++) mx=Math.max(mx,Math.hypot(g[2*i],g[2*i+1])); for(let i=0;i<st.P.length;i++){ const gx=g[2*i],gy=g[2*i+1],m=Math.hypot(gx,gy); if(m<mx*0.03) continue; const s=28/mx; const X=v.X(st.P[i][0]),Y=v.Y(st.P[i][1]); arrowPx(ctx,X,Y,X-gx*s,Y+gy*s,C.grad,2,7);} }
+    txt(ctx,'dark blue = overlap · red frame = overfilled voxel',10,20,{font:'12.5px system-ui',bg:'rgba(255,255,255,.85)'});
+    out(el).textContent=`iteration ${st.iter}   overfilled voxels: ${L.T.cnt}`; }
+  const rb=act(el,'run',()=>{ running=!running; rb.textContent=running?'⏸ Pause':'▶ Optimize'; });
+  act(el,'reset',()=>{ running=false; rb.textContent='▶ Optimize'; st.reset(); draw(); });
+  al.oninput=()=>{st.alpha=+al.value;}; gchk.onchange=draw;
+  draggable(c,v,()=>ptH(st.P,{r:9}),()=>{st.eval();draw();});
+  loop(el,()=>{ if(!running) return; for(let s=0;s<3;s++){ st.step(); } st.eval(); if(st.last.T.cnt===0||st.iter>1500){ running=false; rb.textContent='▶ Optimize'; } draw(); });
+  st.eval(); draw();
+});
+
+registerDemo('fields', el=>{
+  const [c1,c2]=el.querySelectorAll('canvas'); const v1=new View(c1,-2.6,2.6,-2.05,2.05), v2=new View(c2,-2.6,2.6,-2.05,2.05);
+  const base=[[-1.8,-0.9],[0.2,-1.3],[1.7,-0.4],[1.4,1.0],[-0.3,1.2],[-1.6,0.5]]; const k=5; let t=0,playing=true; const M=opt(el,'mode'); let o1=null,o2=null;
+  const at=t=>{ const P=base.map(p=>p.slice()); P[k]=[base[k][0]+0.42*Math.cos(t),base[k][1]+0.32*Math.sin(1.6*t)]; return P; };
+  function panel(v,cl,P,Q,cache){ const ctx=v.ctx; ctx.clearRect(0,0,v.c.lw,v.c.lh); let cnt=0;
+    const F=computeField(v,4,M.value==='d'?(x,y)=>{ const d=wn2(x,y,Q,cl)-wn2(x,y,P,cl); if(Math.abs(d)>1e-3) cnt++; return d; }:(x,y)=>wn2(x,y,P,cl));
+    const img=fieldImg(F,M.value==='d'?(x=>divRGB(x,0.04)):wnRGB,cache); drawImg(v,img,F);
+    drawPoly(v,P,cl,{width:2.2}); drawArrows(v,P,cl,{size:5}); P.forEach((q,i)=>disc(v,q,i===k?7:4,i===k?(cl?C.grad:C.bnd):'#111827','#fff',1.5));
+    if(!cl) disc(v,P[0],6,C.bnd,'#fff');
+    txt(ctx,cl?'closed':'open (end point moves)',10,20,{font:'bold 13px system-ui',bg:'rgba(255,255,255,.85)'});
+    return {img,frac:cnt/F.vals.length}; }
+  function draw(){ const P=at(t),Q=at(t+0.1); const a=panel(v1,true,P,Q,o1), b=panel(v2,false,P,Q,o2); o1=a.img; o2=b.img;
+    out(el).textContent=M.value==='d'?`pixels with |Δw| > 0.001:  closed ${de(100*a.frac,1)} %  ·  open ${de(100*b.frac,1)} %`:''; }
+  const pb=act(el,'play',()=>{ playing=!playing; pb.textContent=playing?'⏸ Pause':'▶ Play'; }); M.onchange=draw;
+  let acc=0; loop(el,dt=>{ if(!playing) return; t+=dt*1.2; acc+=dt; if(acc>0.05){ acc=0; draw(); } });
+  draw();
+});
+
+registerDemo('hero', el=>{
+  const c=el.querySelector('canvas'); const v=new View(c,-2.9,2.9,-2.5,2.5); const ctx=v.ctx;
+  const P=[]; for(let i=0;i<=18;i++){ const f=0.6+(TAU-1.2)*i/18, r=1.55+0.22*Math.sin(3*f); P.push([r*Math.cos(f),r*Math.sin(f)]); }
+  const F=computeField(v,2,(x,y)=>wn2(x,y,P,false)); drawImg(v,fieldImg(F,wnRGB),F);
+  drawPoly(v,P,false,{stroke:C.bnd,width:3}); drawArrows(v,P,false,{color:C.bnd});
+  disc(v,P[0],6.5,C.bnd,'#fff',2); disc(v,P[P.length-1],6.5,C.bnd,'#fff',2);
+  for(const q of [[-0.3,0.1],[1.25,0],[2.35,0],[-2.3,1.7],[-2.2,-1.6]]) txt(ctx,de(wn2(q[0],q[1],P,false),2),v.X(q[0]),v.Y(q[1]),{align:'center',base:'middle',font:'bold 13px system-ui',bg:'rgba(255,255,255,.82)'});
+});
+
+registerDemo('goal', el=>{
+  const c=el.querySelector('canvas'); const ctx=hi(c);
+  const V=[0,1,2].map(i=>new View(c,0,10,0,8,{x:10+i*320,y:40,w:270,h:216}));
+  const G={x0:0,y0:0,h:1,nx:10,ny:8};
+  const P=[]; for(let i=0;i<=13;i++){ const f=0.75+(TAU-1.5)*i/13, r=2.9+0.35*Math.sin(3*f); P.push([5+r*Math.cos(f),4+r*Math.sin(f)]); }
+  const k=P.length-1, e=[0,1], eps=0.05;
+  const W=voxSS(P,false,G,8);
+  const P1=P.map(p=>p.slice()),P2=P.map(p=>p.slice()); P1[k][1]+=eps; P2[k][1]-=eps;
+  const A=voxSS(P1,false,G,8),B=voxSS(P2,false,G,8), D=A.map((a,i)=>(a-B[i])/(2*eps)); let mx=1e-9; D.forEach(x=>mx=Math.max(mx,Math.abs(x)));
+  const frame=v=>{ ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.strokeRect(v.rect.x,v.rect.y,v.rect.w,v.rect.h); ctx.restore(); };
+  const mover=v=>{ disc(v,P[k],7,C.grad,'#fff',2); const X=v.X(P[k][0]),Y=v.Y(P[k][1]); arrowPx(ctx,X,Y,X+e[0]*34,Y-e[1]*34,C.grad,3,10); };
+  ctx.fillStyle='#f8fafc'; ctx.fillRect(V[0].rect.x,V[0].rect.y,V[0].rect.w,V[0].rect.h);
+  drawPoly(V[0],P,false,{stroke:C.bnd,width:3}); P.forEach(q=>disc(V[0],q,3.8,'#111827','#fff',1.2)); mover(V[0]); frame(V[0]);
+  cells(V[1],G,W,wnRGB,1,false); gridLines(V[1],G,'rgba(100,116,139,.35)'); drawPoly(V[1],P,false,{stroke:'rgba(31,41,55,.6)',width:1.5}); frame(V[1]);
+  cells(V[2],G,D,x=>divRGB(x,mx),1,false); gridLines(V[2],G,'rgba(100,116,139,.35)'); drawPoly(V[2],P,false,{stroke:'rgba(31,41,55,.6)',width:1.5}); mover(V[2]); frame(V[2]);
+  ['mesh','occupancy','change when the vertex moves'].forEach((s,i)=>txt(ctx,s,V[i].rect.x,28,{font:'bold 15px system-ui',color:i===2?'#5b21b6':C.ink}));
+  txt(ctx,'purple: the vertex that moves',V[0].rect.x,V[0].rect.y+V[0].rect.h+22,{font:'13px system-ui',color:'#64748b'});
+  txt(ctx,'blue = inside',V[1].rect.x,V[1].rect.y+V[1].rect.h+22,{font:'13px system-ui',color:'#64748b'});
+  txt(ctx,'green = fills up · red = empties',V[2].rect.x,V[2].rect.y+V[2].rect.h+22,{font:'13px system-ui',color:'#64748b'});
+  arrowPx(ctx,286,148,324,148,'#475569',2.5,10); arrowPx(ctx,606,148,644,148,'#475569',2.5,10);
+  ctx.save(); ctx.setLineDash([6,5]); ctx.strokeStyle='#94a3b8'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(926,148); ctx.lineTo(962,148); ctx.stroke(); ctx.restore();
+  arrowPx(ctx,958,148,970,148,'#94a3b8',2,9);
+  txt(ctx,'used for',978,132,{font:'13px system-ui',color:'#94a3b8'}); txt(ctx,'optimization',978,150,{font:'bold 13px system-ui',color:'#94a3b8'}); txt(ctx,'(by others)',978,168,{font:'13px system-ui',color:'#94a3b8'});
+});
+
+registerDemo('closesub', el=>{
+  const c=el.querySelector('canvas'); const ctx=hi(c);
+  const V=[0,1,2].map(i=>new View(c,-2.9,2.9,-2.55,2.55,{x:10+i*320,y:40,w:250,h:220}));
+  const P=[]; for(let i=0;i<=12;i++){ const f=0.7+(TAU-1.4)*i/12, r=1.6+0.22*Math.sin(3*f); P.push([r*Math.cos(f),r*Math.sin(f)]); }
+  const p=[-0.3,0.25]; let F=null, imgs=[null,null,null], dirty=true;
+  const segL=()=>[P[P.length-1],P[0]];
+  const fns=[(x,y)=>wn2(x,y,P,false),(x,y)=>wn2(x,y,P,true),(x,y)=>wn2(x,y,segL(),false)];
+  const titles=['open curve','artificially closed','closing segment'];
+  function draw(){ ctx.clearRect(0,0,c.lw,c.lh);
+    if(dirty){ F=V.map((v,i)=>computeField(v,3,fns[i])); imgs=F.map((f,i)=>fieldImg(f,wnRGB,imgs[i])); dirty=false; }
+    V.forEach((v,i)=>{ drawImg(v,imgs[i],F[i]); ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.strokeRect(v.rect.x,v.rect.y,v.rect.w,v.rect.h); ctx.restore(); });
+    drawPoly(V[0],P,false,{stroke:C.bnd,width:3}); drawArrows(V[0],P,false,{color:C.bnd,size:5});
+    P.forEach((q,i)=>{ const end=i===0||i===P.length-1; disc(V[0],q,end?6:3.5,end?C.bnd:'#111827','#fff',1.5); });
+    drawPoly(V[1],P,false,{stroke:C.bnd,width:3}); drawPoly(V[1],segL(),false,{stroke:C.grad,width:3.5,dash:[7,5]});
+    drawPoly(V[2],segL(),false,{stroke:C.grad,width:3.5}); drawArrows(V[2],segL(),false,{color:C.grad}); segL().forEach(q=>disc(V[2],q,5,C.grad,'#fff',1.5));
+    const vals=fns.map(f=>f(p[0],p[1]));
+    V.forEach((v,i)=>{ disc(v,p,6.5,'#111827','#fff',2); txt(ctx,'p',v.X(p[0])+9,v.Y(p[1])-9,{font:'bold 13px system-ui',bg:'rgba(255,255,255,.75)'});
+      txt(ctx,titles[i],v.rect.x+v.rect.w/2,28,{align:'center',font:'bold 15px system-ui',color:i===2?'#5b21b6':C.ink});
+      txt(ctx,'w(p) = '+de(vals[i],2),v.rect.x+v.rect.w/2,v.rect.y+v.rect.h+32,{align:'center',font:'bold 18px system-ui',color:i===2?'#5b21b6':C.ink}); });
+    const my=V[0].rect.y+V[0].rect.h/2;
+    txt(ctx,'=',V[0].rect.x+V[0].rect.w+35,my,{align:'center',base:'middle',font:'bold 40px system-ui',color:'#334155'});
+    txt(ctx,'−',V[1].rect.x+V[1].rect.w+35,my,{align:'center',base:'middle',font:'bold 40px system-ui',color:'#334155'}); }
+  draggable(c,V,()=>[...V.map(v=>({x:p[0],y:p[1],r:14,view:v,move:(x,y)=>{p[0]=clamp(x,-2.8,2.8);p[1]=clamp(y,-2.45,2.45);}})),...ptH(P,{r:10,view:V[0],poly:1})],h=>{ if(h.poly) dirty=true; draw(); });
+  draw();
+});
+
+(function(){
+  const deck=document.getElementById('deck'), slides=[...deck.querySelectorAll('.slide')], bar=document.getElementById('bar'), num=document.getElementById('num');
+  let cur=0;
+  function fit(){ const s=Math.min(innerWidth/1280,innerHeight/720)*0.97; deck.style.transform=`translate(-50%,-50%) scale(${s})`; }
+  function show(i){ i=clamp(i,0,slides.length-1); cur=i;
+    slides.forEach((s,j)=>{ const on=j===i; s.classList.toggle('active',on); s.querySelectorAll('[data-demo]').forEach(el=>{ el._vis=on; if(on) initDemo(el); }); });
+    num.textContent=`${i+1} / ${slides.length}`; bar.style.width=`${100*(i+1)/slides.length}%`; history.replaceState(null,'','#'+(i+1)); }
+  window.showSlide=show;
+  addEventListener('resize',fit); fit();
+  addEventListener('keydown',e=>{ const t=e.target.tagName; if(t==='INPUT'||t==='SELECT'||t==='TEXTAREA') return; if(t==='BUTTON'&&e.key===' ') return;
+    if(['ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); show(cur+1); }
+    else if(['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); show(cur-1); }
+    else if(e.key==='Home') show(0); else if(e.key==='End') show(slides.length-1);
+    else if(e.key==='f'&&document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
+  document.getElementById('prev').onclick=()=>show(cur-1); document.getElementById('next').onclick=()=>show(cur+1);
+  addEventListener('beforeprint',()=>slides.forEach(s=>s.querySelectorAll('[data-demo]').forEach(el=>{ el._vis=true; initDemo(el); })));
+  const KOPT={delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false};
+  const km=()=>{ if(window.renderMathInElement) renderMathInElement(document.body,KOPT); };
+  if(document.readyState==='complete') km(); else addEventListener('load',km);
+  show((parseInt(location.hash.slice(1))||1)-1);
+})();
+</script>
+</body>
+</html>
