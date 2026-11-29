@@ -473,7 +473,7 @@ registerDemo('goal', el=>{
   const frame=v=>{ ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.lineWidth=1; ctx.strokeRect(v.rect.x,v.rect.y,v.rect.w,v.rect.h); ctx.restore(); };
   const mover=v=>{ disc(v,P[k],7,C.grad,'#fff',2); const X=v.X(P[k][0]),Y=v.Y(P[k][1]); arrowPx(ctx,X,Y,X+e[0]*34,Y-e[1]*34,C.grad,3,10); };
   ctx.fillStyle='#f8fafc'; ctx.fillRect(V[0].rect.x,V[0].rect.y,V[0].rect.w,V[0].rect.h);
-  drawPoly(V[0],P,true,{stroke:C.bnd,width:3}); P.forEach(q=>disc(V[0],q,3.8,'#111827','#fff',1.2)); mover(V[0]); frame(V[0]);
+  drawPoly(V[0],P,true,{stroke:C.bnd,width:3}); P.forEach(q=>disc(V[0],q,3.8,'#111827','#fff',1.2)); disc(V[0],P[k],7,C.grad,'#fff',2); frame(V[0]);
   cells(V[1],G,W,wnRGB,1,false); gridLines(V[1],G,'rgba(100,116,139,.35)'); drawPoly(V[1],P,true,{stroke:'rgba(31,41,55,.6)',width:1.5}); frame(V[1]);
   cells(V[2],G,D,x=>divRGB(x,mx),1,false); gridLines(V[2],G,'rgba(100,116,139,.35)'); drawPoly(V[2],P,true,{stroke:'rgba(31,41,55,.6)',width:1.5}); mover(V[2]); frame(V[2]);
   ['mesh','occupancy','change when the vertex moves'].forEach((s,i)=>txt(ctx,s,V[i].rect.x,28,{font:'bold 15px system-ui',color:i===2?'#5b21b6':C.ink}));
