@@ -116,36 +116,33 @@ h2{font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-.015em;color:
       <div class="controls"><button class="b" data-act="play">▶ Walk the curve</button>
         <select data-opt="preset"><option value="blob">simple curve</option><option value="double">double loop</option><option value="eight">figure eight</option></select>
         <label><input type="checkbox" data-opt="open"> open the curve</label>
-        <label><input type="checkbox" data-opt="heat"> colour map</label></div>
+        <input type="checkbox" data-opt="heat" checked hidden></div>
       <div class="readout" data-out></div>
     </div>
   </div>
 </section>
 
-<!-- 5 · Smoothing -->
+<!-- 5 · Smoothed winding number -->
 <section class="slide">
-  <div class="kicker others">Differentiable · for optimization</div>
-  <h2>Averaging makes it smooth</h2>
-  <p class="take">One sample per voxel jumps from 0 to 1. The average over the voxel changes smoothly.</p>
+  <div class="kicker others">Making it differentiable</div>
+  <h2>The smoothed winding number</h2>
+  <p class="take">Average the winding number over a small window around each point. The jump at the curve becomes a smooth ramp.</p>
   <div class="figc">
-    <div class="demo" data-demo="sample" style="--ch:420px">
-      <canvas width="760" height="380"></canvas>
-      <div class="controls"><label>move the shape <input type="range" min="-1" max="1" step="0.005" value="0" data-opt="t"></label>
-        <select data-opt="res" hidden><option value="1" selected>1</option></select>
-        <label><input type="checkbox" data-opt="box"> average instead of one sample</label></div>
-      <div class="readout" data-out></div>
+    <div class="demo" data-demo="smooth" style="--ch:420px">
+      <canvas class="flat" width="890" height="362"></canvas>
+      <div class="controls"><label>window size <input type="range" min="0.1" max="1.6" step="0.01" value="0.8" data-opt="s"></label></div>
     </div>
   </div>
 </section>
 
 <!-- 6 · Derivative -->
 <section class="slide">
-  <div class="kicker others">Differentiable · for optimization</div>
+  <div class="kicker others">Making it differentiable</div>
   <h2>The derivative</h2>
   <p class="take">Only the part of the outline that moves inside the voxel changes its value.</p>
   <div class="figc">
-    <div class="demo" data-demo="wtderiv" style="--ch:420px">
-      <canvas width="760" height="380"></canvas>
+    <div class="demo" data-demo="wtderiv" style="--ch:430px">
+      <canvas width="436" height="380"></canvas>
       <div class="controls"><label>move the vertex <input type="range" min="-0.8" max="0.8" step="0.01" value="0" data-opt="t"></label>
         <select data-opt="k" hidden><option value="box">box</option></select>
         <label>voxel size <input type="range" min="0.4" max="2.4" step="0.01" value="1.2" data-opt="s"></label></div>
@@ -154,55 +151,21 @@ h2{font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-.015em;color:
   </div>
 </section>
 
-<!-- 7 · Optimization (others) -->
-<section class="slide">
-  <div class="kicker others">Differentiable · for optimization</div>
-  <h2>Why differentiable: shapes that improve themselves</h2>
-  <p class="take">The derivative tells every vertex where to move, for example to remove an overlap.</p>
-  <div class="side">
-    <div class="demo" data-demo="selfint" style="--ch:410px">
-      <canvas width="760" height="440"></canvas>
-      <div class="controls"><button class="b" data-act="run">▶ Optimize</button><button class="b sec" data-act="reset">↺ reset</button>
-        <label><input type="checkbox" data-opt="grad" checked> show where vertices want to go</label>
-        <input type="range" min="0" max="3" step="0.1" value="1" data-opt="alpha" hidden></div>
-      <div class="readout" data-out></div>
-    </div>
-    <svg class="loop" viewBox="0 0 300 400" style="width:100%;height:auto" role="img" aria-label="Optimization loop">
-      <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
-      <g text-anchor="middle">
-        <rect x="60" y="10" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
-        <text x="170" y="38" font-size="16" font-weight="650" fill="#0f172a">occupancy</text><text x="170" y="58" font-size="12.5" fill="#64748b">of every voxel</text>
-        <rect x="60" y="112" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
-        <text x="170" y="140" font-size="16" font-weight="650" fill="#0f172a">energy</text><text x="170" y="160" font-size="12.5" fill="#64748b">“no voxel may be overfilled”</text>
-        <rect x="60" y="214" width="220" height="62" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
-        <text x="170" y="242" font-size="16" font-weight="650" fill="#4c1d95">derivative</text><text x="170" y="262" font-size="12.5" fill="#6d28d9">what we deliver</text>
-        <rect x="60" y="316" width="220" height="62" rx="14" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
-        <text x="170" y="344" font-size="16" font-weight="650" fill="#0f172a">move the vertices</text><text x="170" y="364" font-size="12.5" fill="#64748b">done by others</text>
-        <line x1="170" y1="74" x2="170" y2="108" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
-        <line x1="170" y1="176" x2="170" y2="210" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
-        <line x1="170" y1="278" x2="170" y2="312" stroke="#64748b" stroke-width="2" marker-end="url(#ah)"/>
-        <path d="M58,347 L22,347 L22,41 L54,41" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ah)"/>
-        <text x="14" y="200" font-size="12.5" fill="#64748b" transform="rotate(-90 14 200)">repeat</text>
-      </g>
-    </svg>
-  </div>
-</section>
-
-<!-- 8 · Open meshes -->
+<!-- 7 · Open meshes -->
 <section class="slide">
   <div class="kicker ours">My part · open meshes</div>
   <h2>The problem: meshes with holes</h2>
-  <p class="take">Closed: only a thin strip changes. Open: moving an end point changes the value everywhere.</p>
+  <p class="take">Closed: the winding number is 0 or 1. Open: it is fractional, and moving an end point changes it everywhere.</p>
   <div class="figc">
     <div class="demo" data-demo="fields" style="--ch:420px">
       <div class="row"><canvas width="380" height="300"></canvas><canvas width="380" height="300"></canvas></div>
-      <div class="controls"><button class="b" data-act="play">⏸ Pause</button><select data-opt="mode"><option value="d">show the change</option><option value="w">show the winding number</option></select></div>
+      <div class="controls"><button class="b" data-act="play">⏸ Pause</button><select data-opt="mode" hidden><option value="w">w</option></select></div>
       <div class="readout" data-out></div>
     </div>
   </div>
 </section>
 
-<!-- 9 · Idea -->
+<!-- 8 · Idea -->
 <section class="slide">
   <div class="kicker ours">My part · open meshes</div>
   <h2>Idea: close it, then subtract</h2>
@@ -213,7 +176,7 @@ h2{font-size:34px;line-height:1.15;font-weight:650;letter-spacing:-.015em;color:
   </div>
 </section>
 
-<!-- 10 · My task -->
+<!-- 9 · My task -->
 <section class="slide">
   <div class="kicker ours">My part · open meshes</div>
   <h2>My task</h2>
@@ -344,12 +307,6 @@ function fplot(v,f,x0,x1,col,w=2.5,n=300,dash){ const ctx=v.ctx; clipTo(v); ctx.
 function tline(v,x,y,m,half,col,w=2){ const ctx=v.ctx; clipTo(v); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.moveTo(v.X(x-half),v.Y(y-m*half)); ctx.lineTo(v.X(x+half),v.Y(y+m*half)); ctx.stroke(); ctx.restore(); }
 function vline(v,x,col,dash=[4,3],w=1.3){ const ctx=v.ctx,r=v.rect; ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(v.X(x),r.y); ctx.lineTo(v.X(x),r.y+r.h); ctx.stroke(); ctx.restore(); }
 
-function makeOpt(P0,closed,G,task,kappa,lr){ const st={P0:P0.map(p=>p.slice()),P:P0.map(p=>p.slice()),closed,G,task,kappa,alpha:1,iter:0,adam:makeAdam(2*P0.length,lr),last:null,lr};
-  st.reset=()=>{ st.P=st.P0.map(p=>p.slice()); st.iter=0; st.adam=makeAdam(2*st.P0.length,st.lr); st.eval(); };
-  st.eval=()=>{ const W=voxShadow(st.P,st.closed,st.G,st.G.y0); const T=st.task(W,st); const gT=backprop(st.P,st.closed,st.G,T.adj); const R=lapReg(st.P,st.P0,st.closed); st.last={W,T,R,gT}; return st.last; };
-  st.step=()=>{ const L=st.eval(); const n=st.P.length,x=new Float64Array(2*n),g=new Float64Array(2*n); for(let i=0;i<n;i++){x[2*i]=st.P[i][0];x[2*i+1]=st.P[i][1];} const a=st.alpha*st.kappa; for(let i=0;i<2*n;i++) g[i]=L.gT[i]+a*L.R.gr[i]; st.adam.step(x,g); for(let i=0;i<n;i++){st.P[i][0]=x[2*i];st.P[i][1]=x[2*i+1];} st.iter++; };
-  return st; }
-
 registerDemo('window', el=>{
   const c=el.querySelector('canvas'); const v=new View(c,0,9,0,9*360/760); const ctx=v.ctx;
   const P=[[1.4,0.8],[4.2,0.6],[5.4,1.9],[7.6,1.4],[7.9,3.4],[4.6,3.9],[2.0,3.6]];
@@ -388,7 +345,6 @@ registerDemo('wn2d', el=>{
     const cl=closed(); ctx.clearRect(0,0,c.lw,c.lh);
     const showHeat=oHeat.checked||!cl;
     if(showHeat){ if(dirty||!F){ F=computeField(v,4,(x,y)=>wn2(x,y,P,cl)); off=fieldImg(F,wnRGB,off); dirty=false; } drawImg(v,off,F); }
-    if(showHeat&&!cl){ for(let x=-4.8;x<=4.9;x+=1.2)for(let y=-2.9;y<=3.0;y+=1.15){ const w=wn2(x,y,P,cl); txt(ctx,de(w,2),v.X(x),v.Y(y),{align:'center',base:'middle',font:'11px system-ui',bg:'rgba(255,255,255,.72)'}); } }
     drawPoly(v,P,cl,{width:2.5}); drawArrows(v,P,cl);
     P.forEach(q=>disc(v,q,5,'#111827','#fff'));
     if(!cl){ disc(v,P[0],7,C.bnd,'#fff',2); disc(v,P[P.length-1],7,C.bnd,'#fff',2); }
@@ -409,34 +365,6 @@ registerDemo('wn2d', el=>{
   oPre.onchange=()=>{ P=presets[oPre.value](); p=pDef[oPre.value].slice(); dirty=true; u=0; draw(); };
   draggable(c,v,()=>[...ptH(P,{r:11}),{x:p[0],y:p[1],r:14,move:(x,y)=>{p[0]=x;p[1]=y;}}],h=>{ if(h&&h.r===11) dirty=true; draw(); });
   loop(el,dt=>{ if(!playing) return; if(hold>0){ hold-=dt; if(hold<=0){u=0;} draw(); return; } u+=dt/6; if(u>=1){u=1; hold=1.6;} draw(); });
-  draw();
-});
-
-registerDemo('sample', el=>{
-  const c=el.querySelector('canvas'); const v=new View(c,0,8,0,6,{x:10,y:10,w:440,h:330}); const ctx=v.ctx;
-  const pv=new View(c,-1,1,-0.12,1.12,{x:500,y:40,w:240,h:230});
-  const P0=[[2.0,1.3],[5.4,1.0],[6.3,3.1],[5.0,4.9],[2.6,4.6],[1.5,2.9]];
-  const oT=opt(el,'t'),oR=opt(el,'res'),oB=opt(el,'box'); let sel=null;
-  const grid=()=>{ const h=+oR.value; return {x0:0,y0:0,h,nx:Math.round(8/h),ny:Math.round(6/h)}; };
-  const shifted=t=>P0.map(p=>[p[0]+t,p[1]]);
-  const fill=(P,G,i,j)=>{ const q=clipPoly(P,G.x0+i*G.h,G.y0+j*G.h,G.x0+(i+1)*G.h,G.y0+(j+1)*G.h); return q.length>2?polyArea(q)/(G.h*G.h):0; };
-  const pt=(P,G,i,j)=>wn2(G.x0+(i+.5)*G.h,G.y0+(j+.5)*G.h,P,true)>0.5?1:0;
-  function draw(){ ctx.clearRect(0,0,c.lw,c.lh); const G=grid(),t=+oT.value,P=shifted(t); if(!sel) sel=[Math.floor(6.2/G.h),Math.floor(3/G.h)]; const [si,sj]=sel;
-    const vals=new Float64Array(G.nx*G.ny); for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++) vals[j*G.nx+i]=oB.checked?fill(P,G,i,j):pt(P,G,i,j);
-    cells(v,G,vals,wnRGB,0.9,oB.checked&&G.h>=1,2); gridLines(v,G,'rgba(100,116,139,.35)');
-    drawPoly(v,P,true,{stroke:C.bnd,width:2.5}); drawArrows(v,P,true,{color:C.bnd,size:5});
-    if(!oB.checked) for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++) disc(v,[G.x0+(i+.5)*G.h,G.y0+(j+.5)*G.h],2.6,vals[j*G.nx+i]?'#1e3a8a':'#9ca3af');
-    ctx.save(); ctx.strokeStyle=C.grad; ctx.lineWidth=3; ctx.strokeRect(v.X(si*G.h),v.Y((sj+1)*G.h),G.h*v.sx,G.h*v.sy); ctx.restore();
-    const r=pv.rect; ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.strokeRect(r.x,r.y,r.w,r.h); ctx.setLineDash([3,3]); ctx.beginPath(); for(const yy of [0,1]){ ctx.moveTo(r.x,pv.Y(yy)); ctx.lineTo(r.x+r.w,pv.Y(yy)); } ctx.stroke(); ctx.restore();
-    txt(ctx,`selected voxel (purple)`,r.x,r.y-12,{font:'bold 12.5px system-ui'}); txt(ctx,'1',r.x-6,pv.Y(1)+4,{align:'right',font:'11px system-ui'}); txt(ctx,'0',r.x-6,pv.Y(0)+4,{align:'right',font:'11px system-ui'});
-    txt(ctx,'−1',r.x,r.y+r.h+14,{font:'11px system-ui'}); txt(ctx,'+1',r.x+r.w,r.y+r.h+14,{align:'right',font:'11px system-ui'}); txt(ctx,'shape position',r.x+r.w/2,r.y+r.h+14,{align:'center',font:'11.5px system-ui'});
-    const N=200; for(const [fn,col,w] of [[pt,'#6b7280',3],[fill,C.inside,2.5]]){ ctx.save(); ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath(); for(let s=0;s<=N;s++){ const tt=-1+2*s/N, val=fn(shifted(tt),G,si,sj); s?ctx.lineTo(pv.X(tt),pv.Y(val)):ctx.moveTo(pv.X(tt),pv.Y(val)); } ctx.stroke(); ctx.restore(); }
-    ctx.save(); ctx.strokeStyle=C.grad; ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(pv.X(t),r.y); ctx.lineTo(pv.X(t),r.y+r.h); ctx.stroke(); ctx.restore();
-    txt(ctx,'grey: one sample',r.x,r.y+r.h+34,{font:'12px system-ui',color:'#4b5563'}); txt(ctx,'blue: average (occupancy)',r.x,r.y+r.h+52,{font:'12px system-ui',color:'#1d4ed8'});
-    const d=1e-3, p0=pt(P,G,si,sj), f0=fill(P,G,si,sj), dp=(pt(shifted(t+d),G,si,sj)-pt(shifted(t-d),G,si,sj))/(2*d), df=(fill(shifted(t+d),G,si,sj)-fill(shifted(t-d),G,si,sj))/(2*d);
-    out(el).textContent=`sample ${p0}   average ${de(f0,3)}   slopes ${dp===0?'0':'undefined'} / ${de(df,3)}`; }
-  c.addEventListener('pointerdown',e=>{ const [x,y,px,py]=v.evt(e); if(!v.inside(px,py)) return; const G=grid(); sel=[clamp(Math.floor(x/G.h),0,G.nx-1),clamp(Math.floor(y/G.h),0,G.ny-1)]; draw(); });
-  oT.addEventListener('input',draw); oB.addEventListener('change',draw); oR.addEventListener('change',()=>{ sel=null; draw(); });
   draw();
 });
 
@@ -504,31 +432,6 @@ registerDemo('wtderiv', el=>{
   oT.addEventListener('input',draw); oS.addEventListener('input',draw); oK.addEventListener('change',draw);
   draggable(c,L,()=>{ const d=dir(),t=+oT.value; return [{x:X[0],y:X[1],r:16,move:(x,y)=>{X[0]=clamp(x,0.1,6.1);X[1]=clamp(y,0.1,YM);}},...shape(t,d).map((p,i)=>({x:p[0],y:p[1],r:12,idx:i,move:(x,y)=>{ const off=i===k?+oT.value:0, dd=dir(); P0[i]=[clamp(x,0.1,6.1)-off*dd[0],clamp(y,0.1,YM)-off*dd[1]]; }}))]; },draw,null,(e,h)=>{ if(h&&h.idx!==undefined&&h.idx!==k){ k=h.idx; oT.value=0; draw(); } });
   draw();
-});
-
-registerDemo('selfint', el=>{
-  const c=el.querySelector('canvas'); const v=new View(c,0,12,0,12*440/760); const ctx=v.ctx;
-  const G={x0:0,y0:0,h:0.5,nx:24,ny:13};
-  const cx=6,cy=3.35,f0=-0.6,f1=f0+TAU*1.2,hw=0.47; const rm=f=>1.45+0.56*(f-f0)/TAU; const N=36; const P0=[];
-  for(let i=0;i<=N;i++){const f=f0+(f1-f0)*i/N; P0.push([cx+(rm(f)+hw)*Math.cos(f),cy+(rm(f)+hw)*Math.sin(f)]);}
-  for(let i=N;i>=0;i--){const f=f0+(f1-f0)*i/N; P0.push([cx+(rm(f)-hw)*Math.cos(f),cy+(rm(f)-hw)*Math.sin(f)]);}
-  const task=W=>{ let E=0,cnt=0; const adj=new Float64Array(W.length); for(let i=0;i<W.length;i++){ if(W[i]>1.001){ E+=W[i]*W[i]; adj[i]=2*W[i]; cnt++; } } return {E,adj,cnt}; };
-  const st=makeOpt(P0,true,G,task,6,0.02); let running=false;
-  const al=opt(el,'alpha'), gchk=opt(el,'grad');
-  function draw(){ const L=st.last||st.eval(); ctx.clearRect(0,0,c.lw,c.lh);
-    cells(v,G,L.W,wnRGB,0.9,false); gridLines(v,G,'rgba(100,116,139,.25)');
-    ctx.save(); ctx.strokeStyle=C.neg; ctx.lineWidth=2.5; for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){ if(L.W[j*G.nx+i]>1.001){ ctx.strokeRect(v.X(i*G.h)+1.5,v.Y((j+1)*G.h)+1.5,G.h*v.sx-3,G.h*v.sy-3);} } ctx.restore();
-    drawPoly(v,st.P0,true,{stroke:'#94a3b8',dash:[5,4],width:1.5});
-    drawPoly(v,st.P,true,{width:2}); drawArrows(v,st.P,true,{size:5});
-    if(gchk.checked){ const g=L.gT; let mx=1e-9; for(let i=0;i<st.P.length;i++) mx=Math.max(mx,Math.hypot(g[2*i],g[2*i+1])); for(let i=0;i<st.P.length;i++){ const gx=g[2*i],gy=g[2*i+1],m=Math.hypot(gx,gy); if(m<mx*0.03) continue; const s=28/mx; const X=v.X(st.P[i][0]),Y=v.Y(st.P[i][1]); arrowPx(ctx,X,Y,X-gx*s,Y+gy*s,C.grad,2,7);} }
-    txt(ctx,'dark blue = overlap · red frame = overfilled voxel',10,20,{font:'12.5px system-ui',bg:'rgba(255,255,255,.85)'});
-    out(el).textContent=`iteration ${st.iter}   overfilled voxels: ${L.T.cnt}`; }
-  const rb=act(el,'run',()=>{ running=!running; rb.textContent=running?'⏸ Pause':'▶ Optimize'; });
-  act(el,'reset',()=>{ running=false; rb.textContent='▶ Optimize'; st.reset(); draw(); });
-  al.oninput=()=>{st.alpha=+al.value;}; gchk.onchange=draw;
-  draggable(c,v,()=>ptH(st.P,{r:9}),()=>{st.eval();draw();});
-  loop(el,()=>{ if(!running) return; for(let s=0;s<3;s++){ st.step(); } st.eval(); if(st.last.T.cnt===0||st.iter>1500){ running=false; rb.textContent='▶ Optimize'; } draw(); });
-  st.eval(); draw();
 });
 
 registerDemo('fields', el=>{
@@ -607,6 +510,38 @@ registerDemo('closesub', el=>{
     txt(ctx,'−',V[1].rect.x+V[1].rect.w+35,my,{align:'center',base:'middle',font:'bold 40px system-ui',color:'#334155'}); }
   draggable(c,V,()=>[...V.map(v=>({x:p[0],y:p[1],r:14,view:v,move:(x,y)=>{p[0]=clamp(x,-2.8,2.8);p[1]=clamp(y,-2.45,2.45);}})),...ptH(P,{r:10,view:V[0],poly:1})],h=>{ if(h.poly) dirty=true; draw(); });
   draw();
+});
+
+registerDemo('smooth', el=>{
+  const c=el.querySelector('canvas'); const ctx=hi(c); const S=opt(el,'s');
+  const W=400,H=280,R=2,PAD=32;
+  const V=[0,1].map(i=>new View(c,-2.9,2.9,-2.03,2.03,{x:10+i*470,y:40,w:W,h:H}));
+  const P=[]; for(let i=0;i<=12;i++){ const f=0.7+(TAU-1.4)*i/12, r=1.45+0.2*Math.sin(3*f); P.push([r*Math.cos(f),r*Math.sin(f)]); }
+  const p=[-1.3,0]; const nx=W/R+2*PAD, ny=H/R+2*PAD, fw=W/R, fh=H/R; let I=null,F1=null,img1=null,img2=null,dirty=true;
+  const cx=i=>V[0].wx(V[0].rect.x+(i-PAD+.5)*R), cy=j=>V[0].wy(V[0].rect.y+(j-PAD+.5)*R);
+  function compute(){ const g=new Float64Array(nx*ny); for(let j=0;j<ny;j++){ const y=cy(j); for(let i=0;i<nx;i++) g[j*nx+i]=wn2(cx(i),y,P,false); }
+    I=new Float64Array((nx+1)*(ny+1)); for(let j=0;j<ny;j++){ let row=0; for(let i=0;i<nx;i++){ row+=g[j*nx+i]; I[(j+1)*(nx+1)+i+1]=I[j*(nx+1)+i+1]+row; } }
+    const vals=new Float32Array(fw*fh); for(let j=0;j<fh;j++)for(let i=0;i<fw;i++) vals[j*fw+i]=g[(j+PAD)*nx+i+PAD]; F1={w:fw,h:fh,vals,res:R}; img1=fieldImg(F1,wnRGB,img1); dirty=false; }
+  const box=(i0,j0,i1,j1)=>I[j1*(nx+1)+i1]-I[j0*(nx+1)+i1]-I[j1*(nx+1)+i0]+I[j0*(nx+1)+i0];
+  function smoothed(s){ const hw=Math.min(PAD,Math.round(s/2*V[0].sx/R)); const vals=new Float32Array(fw*fh);
+    for(let j=0;j<fh;j++)for(let i=0;i<fw;i++){ const a=i+PAD-hw,b=i+PAD+hw+1,d=j+PAD-hw,e=j+PAD+hw+1; vals[j*fw+i]=box(a,d,b,e)/((b-a)*(e-d)); }
+    const F={w:fw,h:fh,vals,res:R}; img2=fieldImg(F,wnRGB,img2); return F; }
+  function draw(){ if(dirty) compute(); const s=+S.value, F2=smoothed(s); ctx.clearRect(0,0,c.lw,c.lh);
+    drawImg(V[0],img1,F1); drawImg(V[1],img2,F2);
+    V.forEach((v,i)=>{ const r=v.rect; ctx.save(); ctx.beginPath(); ctx.rect(r.x,r.y,r.w,r.h); ctx.clip();
+      drawPoly(v,P,false,{stroke:i?'rgba(249,115,22,.5)':C.bnd,width:i?2:3});
+      if(!i){ drawArrows(v,P,false,{color:C.bnd,size:5}); P.forEach((q,k)=>{ const end=k===0||k===P.length-1; disc(v,q,end?6:3.5,end?C.bnd:'#111827','#fff',1.5); }); }
+      const x0=v.X(p[0]-s/2),y0=v.Y(p[1]+s/2); ctx.fillStyle='rgba(124,58,237,.12)'; ctx.strokeStyle=C.grad; ctx.lineWidth=2.5; ctx.fillRect(x0,y0,s*v.sx,s*v.sy); ctx.strokeRect(x0,y0,s*v.sx,s*v.sy);
+      disc(v,p,6,'#111827','#fff',2); txt(ctx,'p',v.X(p[0])+9,v.Y(p[1])-9,{font:'bold 13px system-ui',bg:'rgba(255,255,255,.75)'}); ctx.restore();
+      ctx.save(); ctx.strokeStyle='#cbd5e1'; ctx.strokeRect(r.x,r.y,r.w,r.h); ctx.restore(); });
+    let a=0; const n=24; for(let b=0;b<n;b++)for(let q=0;q<n;q++) a+=wn2(p[0]-s/2+s*(q+.5)/n,p[1]-s/2+s*(b+.5)/n,P,false); a/=n*n;
+    txt(ctx,'winding number',V[0].rect.x+W/2,28,{align:'center',font:'bold 15px system-ui'});
+    txt(ctx,'smoothed winding number',V[1].rect.x+W/2,28,{align:'center',font:'bold 15px system-ui',color:'#5b21b6'});
+    txt(ctx,'at p: '+de(wn2(p[0],p[1],P,false),2),V[0].rect.x+W/2,V[0].rect.y+H+30,{align:'center',font:'bold 17px system-ui'});
+    txt(ctx,'average over the window: '+de(a,2),V[1].rect.x+W/2,V[1].rect.y+H+30,{align:'center',font:'bold 17px system-ui',color:'#5b21b6'});
+    arrowPx(ctx,V[0].rect.x+W+18,V[0].rect.y+H/2,V[1].rect.x-18,V[1].rect.y+H/2,'#475569',2.5,10); }
+  draggable(c,V,()=>[...V.map(v=>({x:p[0],y:p[1],r:14,view:v,move:(x,y)=>{p[0]=clamp(x,-2.8,2.8);p[1]=clamp(y,-1.95,1.95);}})),...ptH(P,{r:10,view:V[0],poly:1})],h=>{ if(h.poly) dirty=true; draw(); });
+  S.addEventListener('input',draw); draw();
 });
 
 (function(){
